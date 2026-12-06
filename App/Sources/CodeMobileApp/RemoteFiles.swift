@@ -104,7 +104,8 @@ struct RemoteFileView: View {
   var issue: BuildIssue?
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.kitIdiom) private var idiom
-  @State private var text: AttributedString?
+  /// The file's lines, coloured (`CodeLine.lines`).
+  @State private var lines: [CodeLine]?
   /// A file that isn't text: the kit's preview (a picture, a PDF, or its kind and size).
   @State private var data: Data?
   @State private var error: String?
@@ -114,23 +115,13 @@ struct RemoteFileView: View {
 
   var body: some View {
     Group {
-      if let text, let issue, let line = issue.line {
-        VStack(spacing: 8) {
-          issueBanner(issue)
-          lines(of: text, marking: line, hue: issue.severity == .error ? .red : .orange)
+      if let lines {
+        VStack(alignment: .leading, spacing: 8) {
+          if let issue, issue.line != nil { issueBanner(issue) }
+          CodeLinesView(
+            lines: lines, marked: issue?.line,
+            hue: issue?.severity == .error ? .red : .orange)
         }
-      } else if let text {
-        ScrollView([.vertical, .horizontal]) {
-          Text(text)
-            .kitFont(.code)
-            .lineSpacing(idiom == .phone ? 2 : 3)
-            .textSelection(.enabled)
-            .padding(.horizontal, idiom == .phone ? 14 : 16)
-            .padding(.vertical, 12)
-        }
-        // The text stops at the bar, as in an editor: dense lines scrolling on under the bar's fade read through the
-        // file's name and meta there.
-        .clipped()
       } else if let data {
         KitFilePreview(name: entry.name, data: data)
       } else if let error {
@@ -164,7 +155,7 @@ struct RemoteFileView: View {
           self.data = data
           return
         }
-        text = Self.highlighted(code, name: entry.name, dark: colorScheme == .dark)
+        lines = CodeLine.lines(of: Self.highlighted(code, name: entry.name, dark: colorScheme == .dark))
       } catch {
         self.error = ProjectSession.describe(error)
       }
@@ -180,51 +171,6 @@ struct RemoteFileView: View {
     ) {}
     .padding(.horizontal, KitMetrics.gutter + 4)
     .padding(.top, 4)
-  }
-
-  /// The text a line at a time, scrolled to `marked` (from 1), which has the issue's colour behind it.
-  private func lines(of text: AttributedString, marking marked: Int, hue: Hue) -> some View {
-    let lines = Self.split(text)
-    // The marked line's colour spans the screen, or the longest line when that's wider.
-    return GeometryReader { geometry in
-      ScrollViewReader { proxy in
-        ScrollView([.vertical, .horizontal]) {
-          VStack(alignment: .leading, spacing: 0) {
-            ForEach(lines.indices, id: \.self) { index in
-              Text(lines[index])
-                .kitFont(.code)
-                .padding(.horizontal, idiom == .phone ? 14 : 16)
-                .padding(.vertical, idiom == .phone ? 1 : 1.5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(index + 1 == marked ? AnyShapeStyle(hue.fill.opacity(0.18)) : AnyShapeStyle(.clear))
-                .id(index + 1)
-            }
-          }
-          .frame(minWidth: geometry.size.width, alignment: .leading)
-          .textSelection(.enabled)
-          .padding(.vertical, 12)
-        }
-        .clipped()
-        .onAppear { proxy.scrollTo(marked, anchor: UnitPoint(x: 0, y: 0.3)) }
-      }
-    }
-  }
-
-  /// A highlighted text's lines, without their line breaks (an empty line stays one line).
-  static func split(_ text: AttributedString) -> [AttributedString] {
-    var lines: [AttributedString] = []
-    var start = text.startIndex
-    var index = text.startIndex
-    while index < text.endIndex {
-      let next = text.index(afterCharacter: index)
-      if text.characters[index] == "\n" {
-        lines.append(AttributedString(text[start..<index]))
-        start = next
-      }
-      index = next
-    }
-    lines.append(AttributedString(text[start..<text.endIndex]))
-    return lines
   }
 
   /// The file's folder in the project ("Sources/Atlas").
@@ -258,5 +204,129 @@ private struct FileTitleIcon: View {
   var body: some View {
     let icon = FileIcon(fileName: name)
     Tile(hue: icon.symbol == "swift" ? .orange : .gray, size: 32) { FileIconView(icon, size: 16) }
+  }
+}
+
+/// A line of a file as `CodeLinesView` shows it: its indentation in columns (a tab to the next stop of 4) and the
+/// coloured text after it.
+struct CodeLine {
+  var indent: Int
+  var text: AttributedString
+
+  /// Columns between tab stops.
+  static let tabWidth = 4
+
+  /// A highlighted text's lines, without their line breaks (an empty line stays one line), each without its
+  /// indentation.
+  static func lines(of text: AttributedString) -> [CodeLine] {
+    var lines: [CodeLine] = []
+    let characters = text.characters
+    var start = characters.startIndex
+    while true {
+      var index = start
+      var indent = 0
+      while index < characters.endIndex, characters[index] == " " || characters[index] == "\t" {
+        indent = characters[index] == "\t" ? (indent / tabWidth + 1) * tabWidth : indent + 1
+        index = characters.index(after: index)
+      }
+      // "\r\n" is one Character.
+      let end = characters[index...].firstIndex { $0 == "\n" || $0 == "\r\n" || $0 == "\r" } ?? characters.endIndex
+      lines.append(CodeLine(indent: indent, text: AttributedString(text[index..<end])))
+      guard end < characters.endIndex else { break }
+      start = characters.index(after: end)
+    }
+    return lines
+  }
+}
+
+/// A file's lines, read-only, wrapped as the Mac's editor wraps them: a line wider than the screen goes on in rows
+/// under its own indentation plus four columns (Xcode's continuation indent), so nothing is cut at the screen's edge
+/// and nothing scrolls sideways. `marked` (from 1) has `hue` behind it and is scrolled to.
+struct CodeLinesView: View {
+  let lines: [CodeLine]
+  var marked: Int?
+  var hue: Hue = .red
+  @Environment(\.kitIdiom) private var idiom
+  /// A column of the code font, measured (the font is monospaced and follows Dynamic Type).
+  @State private var column: CGFloat = 7.2
+  @State private var width: CGFloat = 0
+
+  /// Columns a continuation row starts in from its line's indentation, as on the Mac.
+  static let continuation = 4
+
+  var body: some View {
+    let inset: CGFloat = idiom == .phone ? 14 : 16
+    let hanging = CGFloat(Self.continuation) * column
+    // Deep indentation keeps at least half the row for the text.
+    let maxIndent = max(0, (width - inset * 2) / 2 - hanging)
+    ScrollViewReader { proxy in
+      ScrollView(.vertical) {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          ForEach(lines.indices, id: \.self) { index in
+            Text(lines[index].text)
+              .kitFont(.code)
+              .lineSpacing(idiom == .phone ? 2 : 3)
+              .modifier(ContinuationIndent(width: hanging))
+              .padding(.leading, min(CGFloat(lines[index].indent) * column, maxIndent))
+              .padding(.horizontal, inset)
+              .padding(.vertical, idiom == .phone ? 1 : 1.5)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .background(index + 1 == marked ? AnyShapeStyle(hue.fill.opacity(0.18)) : AnyShapeStyle(.clear))
+              .id(index + 1)
+          }
+        }
+        .textSelection(.enabled)
+        .padding(.vertical, 12)
+      }
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+      // The text stops at the bar, as in an editor: dense lines scrolling on under the bar's fade read through the
+      // file's name and meta there.
+      .clipped()
+      .onAppear {
+        if let marked { proxy.scrollTo(marked, anchor: UnitPoint(x: 0, y: 0.3)) }
+      }
+    }
+    .background(alignment: .topLeading) {
+      Text(verbatim: "0000000000")
+        .kitFont(.code)
+        .fixedSize()
+        .hidden()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width / 10 } action: { column = $0 }
+    }
+  }
+}
+
+/// Moves a text's rows after its first `width` to the right: the text is laid out `width` narrower, so the moved
+/// rows still end inside its padded frame. Before iOS 18 (no text renderers) the rows go on under the line's text.
+private struct ContinuationIndent: ViewModifier {
+  var width: CGFloat
+
+  func body(content: Content) -> some View {
+    if #available(iOS 18, macOS 15, *) {
+      content
+        .textRenderer(ContinuationRenderer(width: width))
+        .padding(.trailing, width)
+    } else {
+      content
+    }
+  }
+}
+
+@available(iOS 18, macOS 15, *)
+private struct ContinuationRenderer: TextRenderer {
+  var width: CGFloat
+
+  // No `displayPadding` for the moved rows: it also widens the layout, which then broke rows `width` later than the
+  // frame was measured for (rows past the edge, an empty row at the end).
+  func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+    for (index, line) in layout.enumerated() {
+      if index == 0 {
+        context.draw(line)
+      } else {
+        var shifted = context
+        shifted.translateBy(x: width, y: 0)
+        shifted.draw(line)
+      }
+    }
   }
 }
