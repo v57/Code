@@ -16,7 +16,7 @@ struct PresetDraft: Identifiable {
 extension View {
   /// The presets bar under the toolbar, on the editor's ground: the editor scrolls under it, as under the tabs.
   func presetBar() -> some View {
-    safeAreaInset(edge: .top, spacing: 0) { PresetBar() }
+    kitEdgeBar(.top) { PresetBar() }
   }
 }
 

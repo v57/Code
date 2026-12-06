@@ -19,9 +19,8 @@ struct ConsoleView: View {
 
   var body: some View {
     let services = model.services
-    VStack(spacing: 0) {
-      // Over the log, for its tools' tooltips.
-      bar.zIndex(1)
+    // The log scrolls on under the tools and the debugger's prompt, the panel's ground fading behind them.
+    Group {
       let runs = ActionRuns.runs(from: services.actions, filter: filter)
       if runs.isEmpty {
         EmptyState(
@@ -46,6 +45,9 @@ struct ConsoleView: View {
           .onChange(of: model.consoleFocus) { _, focus in scroll(to: focus, in: runs, proxy: proxy) }
         }
       }
+    }
+    .kitEdgeBar(.top, ground: .secondary) { bar }
+    .kitEdgeBar(.bottom, ground: .secondary) {
       if let debugger = services.debugger {
         HStack(spacing: 6) {
           Text("(lldb)")
@@ -59,7 +61,7 @@ struct ConsoleView: View {
               command = ""
             }
         }
-        .padding([.horizontal, .bottom], KitMetrics.gutter)
+        .padding(KitMetrics.gutter)
       }
     }
   }
@@ -107,7 +109,7 @@ struct ConsoleView: View {
         }
       }
     }
-    .padding([.horizontal, .top], KitMetrics.gutter)
+    .padding(KitMetrics.gutter)
   }
 }
 

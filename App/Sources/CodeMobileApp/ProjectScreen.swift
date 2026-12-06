@@ -132,19 +132,8 @@ struct ProjectScreen: View {
   }
 
   @ViewBuilder private func content(_ controller: ActionController) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-      if !session.unreadable.isEmpty, !hidesUnreadable { unreadableBanner }
-      if idiom == .phone { SchemeTools(controller: controller, session: session) }
-      // The project's presets kept in the vault, as on the Mac, wrapping.
-      PresetBar(projectID: project.id, controller: controller, vault: session.vault)
-      KitSegmented(
-        selection: $pane,
-        segments: [
-          KitSegment("Log", value: .log),
-          KitSegment("Issues", value: .issues, count: controller.issues.isEmpty ? nil : controller.issues.count),
-        ]
-      )
-      .kitSegmentedStyle(idiom == .phone ? .wide : .automatic)
+    // The log and the issues scroll on under the tools, the window's ground fading behind them.
+    Group {
       switch pane {
       case .log: LogView(controller: controller)
       case .issues:
@@ -156,8 +145,27 @@ struct ProjectScreen: View {
       }
     }
     .padding(.horizontal, KitMetrics.gutter + 4)
-    .padding(.top, 8)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .kitEdgeBar(.top) {
+      VStack(alignment: .leading, spacing: 12) {
+        if !session.unreadable.isEmpty, !hidesUnreadable { unreadableBanner }
+        if idiom == .phone { SchemeTools(controller: controller, session: session) }
+        // The project's presets kept in the vault, as on the Mac, wrapping.
+        PresetBar(projectID: project.id, controller: controller, vault: session.vault)
+        KitSegmented(
+          selection: $pane,
+          segments: [
+            KitSegment("Log", value: .log),
+            KitSegment("Issues", value: .issues, count: controller.issues.isEmpty ? nil : controller.issues.count),
+          ]
+        )
+        .kitSegmentedStyle(idiom == .phone ? .wide : .automatic)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, KitMetrics.gutter + 4)
+      .padding(.top, 8)
+      .padding(.bottom, 12)
+    }
   }
 }
 
