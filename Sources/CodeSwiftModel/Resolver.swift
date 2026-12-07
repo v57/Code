@@ -39,6 +39,8 @@ struct Cand {
   var receiver: Ty? = nil
   var prev: Int32 = -1
   var keep = true
+  /// A tuple's element (`item.title`): no declaration, but no unknown either.
+  var isTupleElement = false
 }
 
 final class ChainResult {
@@ -216,6 +218,8 @@ public final class Model {
     }
     if sites.isEmpty {
       guard isMember else { return Answer(state: .unknown, sites: []) }
+      // A tuple's element is known, though nothing declares it.
+      if !set.isEmpty, set.allSatisfy(\.isTupleElement) { return Answer(state: .exact, sites: [], isTupleElement: true) }
       // A member of what couldn't be told: the project's members of that name, said to be candidates.
       let found = membersNamed(project.units[Int(unitIndex)].hash(token), from: unitIndex)
       guard !found.isEmpty else { return Answer(state: .unknown, sites: []) }
@@ -1234,7 +1238,9 @@ public final class Model {
       return found
     case .tuple(let items, let labels):
       // `a.name` of a tuple: it has no declaration to go to, but what follows has a type.
-      for (item, label) in zip(items, labels) where label == member && label != 0 { return [Cand(site: nil, ty: item, prev: prev)] }
+      for (item, label) in zip(items, labels) where label == member && label != 0 {
+        return [Cand(site: nil, ty: item, prev: prev, isTupleElement: true)]
+      }
       return []
     case .existential(let items):
       return items.flatMap { memberCandidates(of: isStaticSide ? .meta($0) : $0, name: member, from: unitIndex, prev: prev) }
@@ -1945,6 +1951,21 @@ public final class Model {
           return ty == .unknown ? nil : ty
         }
       }
+    }
+    // An element of a tuple literal (`return (1, .small)`): its slot of the tuple the whole is wanted as.
+    if unit.isByte(before, 0x28) || unit.isByte(before, 0x2C) || unit.isByte(before, 0x3A),
+      let open = enclosingOpen(unit, Int(start)), unit.isByte(open, 0x28), !isCallOpen(unit, open)
+    {
+      let arguments = splitArguments(unit, open: open, close: unit.skipBalanced(open) - 1)
+      guard let index = arguments.firstIndex(where: { $0.start <= Int(start) && Int(start) < max($0.end, $0.start + 1) }),
+        var outer = expectedType(unitIndex: unitIndex, start: Int32(open))
+      else { return nil }
+      if arguments.count == 1, arguments[0].label == 0 { return outer }
+      if case .optional(let wrapped) = outer { outer = wrapped }
+      guard case .tuple(let items, let labels) = outer, items.count == arguments.count else { return nil }
+      let label = arguments[index].label
+      if label != 0, let slot = labels.firstIndex(of: label) { return items[slot] }
+      return items[index]
     }
     if unit.isByte(before, 0x28) || unit.isByte(before, 0x2C) || unit.isByte(before, 0x3A) {
       guard let open = enclosingOpen(unit, Int(start)), unit.isByte(open, 0x28), isCallOpen(unit, open) else { return nil }

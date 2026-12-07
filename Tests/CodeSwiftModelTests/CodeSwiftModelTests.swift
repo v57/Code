@@ -164,6 +164,26 @@ private func unit(_ text: String) -> CodeSwiftModel.Unit {
     #expect(package.answer("clashTwo").places == ["Sources/Lib/M.swift:1"])
   }
 
+  @Test func anXcodeProjectsLocalPackageNamesItsModules() throws {
+    // `Sources/Package.swift` beside an Xcode project: its targets re-export one another, as Vijo's do.
+    let package = try Package([
+      "Sources/Package.swift": """
+        // swift-tools-version:5.9
+        import PackageDescription
+        let package = Package(name: "P", targets: [
+          .target(name: "Icons", path: "UI/Icons"),
+          .target(name: "Kit", dependencies: ["Icons"], path: "UI/Kit"),
+          .target(name: "Feature", dependencies: ["Kit"], path: "App/Feature"),
+        ])
+        """,
+      "Sources/UI/Icons/Icon.swift": "public enum Icon { case star }",
+      "Sources/UI/Kit/Imports.swift": "@_exported import Icons",
+      "Sources/App/Feature/F.swift": "import Kit\nlet icon: @@Icon = .@@star",
+    ])
+    #expect(package.answer("Icon").places == ["Sources/UI/Icons/Icon.swift:1"])
+    #expect(package.answer("star").places == ["Sources/UI/Icons/Icon.swift:1"])
+  }
+
   @Test func modulesComeFromTheManifestsTargetFolders() throws {
     let package = try Package([
       "Package.swift": """
@@ -243,15 +263,39 @@ private func unit(_ text: String) -> CodeSwiftModel.Unit {
     let names = project.moduleNames(of: package.root + "/Sources/App/B.swift")
     #expect(names.types == ["Icon", "V"])
     #expect(names.members == ["star", "coins", "size"])
-    func isProject(_ word: String, implicit: Bool = false) -> Bool {
+    func isProject(_ word: String) -> Bool {
       let mark = package.marks[word]!
       let answer = package.model.answer(path: mark.path, line: mark.line, character: mark.character)
-      return project.namesProjectDeclarations(answer, byNameEnumCases: implicit)
+      return project.namesProjectDeclarations(answer)
     }
     #expect(isProject("size"))
     #expect(isProject("coins"))
     #expect(!isProject("count"))
-    #expect(isProject("star", implicit: true))
+    #expect(isProject("star"))
+  }
+
+  @Test func tupleElementsAndTupleLiterals() throws {
+    let package = try Package([
+      "Sources/App/A.swift": """
+        enum Icon { case star, moon }
+        struct V {
+          var title = ""
+          var data: (title: String, icon: Icon?)? {
+            switch title {
+            case "a": return ("a", .@@star)
+            default: return (title: "b", icon: .@@moon)
+            }
+          }
+          func f() { if let item = data { _ = item.@@title } }
+        }
+        """
+    ])
+    #expect(package.answer("star").places == ["Sources/App/A.swift:1"])
+    #expect(package.answer("star").state == .exact)
+    #expect(package.answer("moon").places == ["Sources/App/A.swift:1"])
+    let element = package.marks["title"]!
+    let answer = package.model.answer(path: element.path, line: element.line, character: element.character)
+    #expect(answer.state == .exact && answer.isTupleElement && answer.sites.isEmpty)
   }
 
   @Test func aCycleIsUnknownNotAHang() throws {

@@ -47,11 +47,11 @@
     private var highlightsSyntax: Bool
     /// What the file's module declares elsewhere (`setProjectNames`), given to every highlighter made for the text.
     private var projectNames = ProjectNames()
-    /// Asks the language model which project members after a dot are the project's (`setProjectNames`).
-    private var confirmMembers: MemberConfirmation?
+    /// Asks the language model what the members after a dot are (`setProjectNames`).
+    private var resolveMembers: MemberResolution?
     /// What it last answered, given to every highlighter made for the text.
-    private var confirmedMembers: Set<String> = []
-    private var confirmTask: Task<Void, Never>?
+    private var memberVerdicts: [MemberQuery: MemberVerdict] = [:]
+    private var resolveTask: Task<Void, Never>?
     /// Counts edits, so an answer for older text is dropped.
     private var textGeneration = 0
     private var scanGeneration = 0
@@ -655,7 +655,7 @@
         markStaleLines()
         if !(highlighter?.pending.isEmpty ?? true) { scheduleContinue() }
         textGeneration += 1
-        scheduleMemberConfirmation(after: .milliseconds(600))
+        scheduleMemberResolution(after: .milliseconds(600))
       } else if highlightsSyntax, spec != nil {
         // A full scan is running for older text; start over once typing pauses.
         scheduleFullScan(after: .milliseconds(300))
@@ -677,30 +677,30 @@
         highlighter = SyntaxHighlighter(
           text: storage.mutableString, spec: spec, scanningLines: Self.openingScanLines)
         highlighter?.setProjectNames(projectNames)
-        highlighter?.setConfirmedMembers(confirmedMembers)
+        highlighter?.setMemberVerdicts(memberVerdicts)
         _ = highlighter?.takeStaleLines()
         if invalidating { invalidateAllColors() }
         if !(highlighter?.pending.isEmpty ?? true) { scheduleContinue() }
-        scheduleMemberConfirmation(after: .zero)
+        scheduleMemberResolution(after: .zero)
         return
       }
       highlighter = nil
       let generation = scanGeneration
       let text = storage.string
       let names = projectNames
-      let confirmed = confirmedMembers
+      let verdicts = memberVerdicts
       scanTask = Task { [weak self] in
         let result = await Task.detached(priority: .userInitiated) {
           var highlighter = SyntaxHighlighter(text: text as NSString, spec: spec)
           highlighter.setProjectNames(names)
-          highlighter.setConfirmedMembers(confirmed)
+          highlighter.setMemberVerdicts(verdicts)
           _ = highlighter.takeStaleLines()
           return highlighter
         }.value
         guard let self, !Task.isCancelled, self.scanGeneration == generation else { return }
         self.highlighter = result
         self.invalidateAllColors()
-        self.scheduleMemberConfirmation(after: .zero)
+        self.scheduleMemberResolution(after: .zero)
       }
     }
 
@@ -747,11 +747,11 @@
     }
 
     /// The names the file's module declares in its other files, colored as the project's. Redraws what changed, then
-    /// asks `confirm` which members after a dot are the project's.
+    /// asks `resolve` what the members after a dot are.
     public func setProjectNames(
-      types: Set<String>, members: Set<String>, allMembers: Set<String>, confirm: MemberConfirmation?
+      types: Set<String>, members: Set<String>, allMembers: Set<String>, resolve: MemberResolution?
     ) {
-      confirmMembers = confirm
+      resolveMembers = resolve
       let names = ProjectNames(types: types, members: members, allMembers: allMembers)
       if names != projectNames {
         projectNames = names
@@ -761,15 +761,15 @@
           scheduleFlush()
         }
       }
-      scheduleMemberConfirmation(after: .zero)
+      scheduleMemberResolution(after: .zero)
     }
 
-    /// Asks the model which project members after a dot are the project's (`SyntaxHighlighter.memberQueries()`), once
-    /// the text has been still for `delay` and the highlighter is done, and re-colors the lines that change.
-    private func scheduleMemberConfirmation(after delay: Duration) {
-      confirmTask?.cancel()
-      guard let confirm = confirmMembers, !projectNames.allMembers.isEmpty else { return }
-      confirmTask = Task { [weak self] in
+    /// Asks the model what the members after a dot are (`SyntaxHighlighter.memberQueries()`), once the text has been
+    /// still for `delay` and the highlighter is done, and re-colors the lines that change.
+    private func scheduleMemberResolution(after delay: Duration) {
+      resolveTask?.cancel()
+      guard let resolve = resolveMembers else { return }
+      resolveTask = Task { [weak self] in
         try? await Task.sleep(for: delay)
         // A file still being scanned (or rescanned past the budget) has no names for its later lines yet.
         while !Task.isCancelled, let self, self.highlightsSyntax,
@@ -782,10 +782,10 @@
         else { return }
         let queries = highlighter.memberQueries()
         let generation = self.textGeneration
-        let confirmed = queries.isEmpty ? [] : await confirm(text, queries)
+        let verdicts = queries.isEmpty ? [:] : await resolve(text, queries)
         guard !Task.isCancelled, self.textGeneration == generation, self.highlighter != nil else { return }
-        self.confirmedMembers = confirmed
-        self.highlighter?.setConfirmedMembers(confirmed)
+        self.memberVerdicts = verdicts
+        self.highlighter?.setMemberVerdicts(verdicts)
         self.markStaleLines()
         self.scheduleFlush()
       }

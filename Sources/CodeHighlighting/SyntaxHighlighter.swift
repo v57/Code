@@ -30,6 +30,8 @@ public struct SyntaxHighlighter: Sendable {
   private var startContexts: [NameContext] = []
   private var lineRefs: [[NameRef]] = []
   private var lineDecls: [[NameDecl]] = []
+  /// What the model found the members after a dot on each line to be (`setMemberVerdicts`).
+  private var lineVerdicts: [[MemberPlace: MemberVerdict]] = []
   private var names = NameTable()
   private var changedNames: Set<String> = []
   /// Lines outside the rescanned ones whose colors changed because a name they use was declared or removed
@@ -54,6 +56,7 @@ public struct SyntaxHighlighter: Sendable {
       startContexts = Array(repeating: NameContext(), count: lines.count)
       lineRefs = Array(repeating: [], count: lines.count)
       lineDecls = Array(repeating: [], count: lines.count)
+      lineVerdicts = Array(repeating: [:], count: lines.count)
     }
     let scanned = min(max(1, limit), lines.count)
     unscannedFrom = 0
@@ -88,7 +91,7 @@ public struct SyntaxHighlighter: Sendable {
   public func tokens(ofLine line: Int) -> [CodeToken] {
     let start = lines.starts[line]
     if resolvesNames, !lineRefs[line].isEmpty {
-      return SwiftNames.merge(lineTokens[line], lineRefs[line], shift: start, names: names)
+      return SwiftNames.merge(lineTokens[line], lineRefs[line], shift: start, names: names, verdicts: lineVerdicts[line])
     }
     return lineTokens[line].map {
       CodeToken(range: NSRange(location: start + $0.range.location, length: $0.range.length), kind: $0.kind)
@@ -110,17 +113,17 @@ public struct SyntaxHighlighter: Sendable {
     collectStaleLines(except: 0..<0)
   }
 
-  /// Where a member the project declares elsewhere follows a dot (`.stormbucks`): the model tells whether each is the
-  /// project's (`setConfirmedMembers`), since a name alone says too little (SwiftUI's `.offset(x:)` beside a project's
-  /// `offset` property). At most `perName` places for each name, `limit` in all.
-  public func memberQueries(perName: Int = 4, limit: Int = 400) -> [MemberQuery] {
-    guard resolvesNames, !names.project.allMembers.isEmpty else { return [] }
+  /// Where a member the file or the project declares follows a dot (`.stormbucks`, `item.title`), for the model to
+  /// tell what each is (`setMemberVerdicts`): a name alone says too little (SwiftUI's `.offset(x:)` beside a project's
+  /// `offset` property, a tuple's `title` beside a type's). At most `perName` places for each name, `limit` in all.
+  public func memberQueries(perName: Int = 8, limit: Int = 300) -> [MemberQuery] {
+    guard resolvesNames else { return [] }
     var queries: [MemberQuery] = []
     var counts: [String: Int] = [:]
     for line in 0..<lines.count {
-      for ref in lineRefs[line] where ref.use == .member && names.memberCounts[ref.name] == nil {
-        // A label carries its callee's name; only the name itself is asked about.
-        guard ref.range.length == ref.name.utf16.count, names.project.allMembers.contains(ref.name) else { continue }
+      // A label carries its callee's name; only the name itself is asked about.
+      for ref in lineRefs[line] where ref.use == .member && ref.range.length == ref.name.utf16.count {
+        guard names.memberCounts[ref.name] != nil || names.project.allMembers.contains(ref.name) else { continue }
         let count = counts[ref.name, default: 0]
         guard count < perName else { continue }
         counts[ref.name] = count + 1
@@ -131,12 +134,42 @@ public struct SyntaxHighlighter: Sendable {
     return queries
   }
 
-  /// The project members the model found after a dot in this file (`memberQueries()`), colored as the project's
-  /// there. The lines whose colors change go to `staleLines`.
-  public mutating func setConfirmedMembers(_ confirmed: Set<String>) {
-    guard resolvesNames, confirmed != names.confirmed else { return }
-    changedNames.formUnion(confirmed.symmetricDifference(names.confirmed))
-    names.confirmed = confirmed
+  /// What the model found the members at `memberQueries()` places to be. A place keeps its verdict while its line is
+  /// edited elsewhere; a name's places that agree color its other places and its labels too. The lines whose colors
+  /// change go to `staleLines`.
+  public mutating func setMemberVerdicts(_ verdicts: [MemberQuery: MemberVerdict]) {
+    guard resolvesNames else { return }
+    var byLine: [Int: [Int: MemberVerdict]] = [:]
+    var byName: [String: MemberVerdict?] = [:]
+    for (query, verdict) in verdicts where query.line < lines.count {
+      byLine[query.line, default: [:]][query.character] = verdict
+      if let known = byName[query.name] {
+        if known != verdict { byName[query.name] = .some(nil) }
+      } else {
+        byName[query.name] = verdict
+      }
+    }
+    var stale = Set(staleLines)
+    for line in 0..<lines.count {
+      var places: [MemberPlace: MemberVerdict] = [:]
+      if let found = byLine[line] {
+        var occurrences: [String: Int] = [:]
+        for ref in lineRefs[line] {
+          guard let place = SwiftNames.memberPlace(of: ref, occurrences: &occurrences) else { continue }
+          if let verdict = found[ref.range.location] { places[place] = verdict }
+        }
+      }
+      if places != lineVerdicts[line] {
+        lineVerdicts[line] = places
+        stale.insert(line)
+      }
+    }
+    staleLines = stale.sorted()
+    let named = byName.compactMapValues { $0 }
+    for name in Set(named.keys).union(names.verdicts.keys) where named[name] != names.verdicts[name] {
+      changedNames.insert(name)
+    }
+    names.verdicts = named
     collectStaleLines(except: 0..<0)
   }
 
@@ -184,6 +217,10 @@ public struct SyntaxHighlighter: Sendable {
         changed.lowerBound..<oldChangedEnd, with: Array(repeating: [], count: changed.count))
       lineDecls.replaceSubrange(
         changed.lowerBound..<oldChangedEnd, with: Array(repeating: [], count: changed.count))
+      // An edited line keeps its places' verdicts (by name and occurrence) until the model is asked again.
+      var kept = Array(repeating: [MemberPlace: MemberVerdict](), count: changed.count)
+      for i in 0..<min(changed.count, oldChangedEnd - changed.lowerBound) { kept[i] = lineVerdicts[changed.lowerBound + i] }
+      lineVerdicts.replaceSubrange(changed.lowerBound..<oldChangedEnd, with: kept)
     }
     setStart(first, of: changed.lowerBound)
     pending = pending.compactMap { line in

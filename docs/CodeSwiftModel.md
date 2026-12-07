@@ -32,7 +32,7 @@ Inside, the model is built in layers, each only as far as a question needs (name
 
 <!-- platforms: macos ios=partial linux=partial windows=partial -->
 
-- **macOS**: everything. The SDK's interfaces and Clang modules come from `xcrun --show-sdk-path`, and the manifest
+- **macOS**: everything. The SDK's interfaces and Clang modules come from `xcrun --show-sdk-path`, and the manifests
   from `swift package dump-package`.
 - **Linux, Windows**: the project's own files. The SDK lookup runs `/usr/bin/xcrun`, a Mac tool, so there is no SDK.
   The manifest is read with `/usr/bin/env swift package dump-package`; where that can't run, the targets are the usual
@@ -83,8 +83,9 @@ print(list.context, list.items.map(\.label))
 
 `Project(root:useSDK:useClang:runsManifest:)` loads the project's Swift files. `useSDK` reads the SDK's Swift
 interfaces, `useClang` lets lookups read Clang headers, `runsManifest` lets it evaluate `Package.swift` for the
-targets (only in a folder the person trusts; without it, the targets are the usual folders). All three default to
-true.
+targets (only in a folder the person trusts; without it, the targets are the usual folders): the root's, and those of
+the packages up to three folders down, as an Xcode project keeps its local packages (`Sources/Package.swift`), at
+most 16, run side by side. All three default to true.
 
 ```swift
 let project = Project(root: root, useSDK: false, useClang: false, runsManifest: false)  // the project's files only
@@ -97,8 +98,8 @@ print(project.generatedInterface(of: "Darwin") ?? "")  // a Clang module as the 
 - `units` (one `Unit` per file read, the SDK's included), `projectUnits`, `loadedBytes`, `manifestMilliseconds`,
   `root`.
 - `moduleNames(of:)`: the top-level types and the members the file's module declares in its other files, and the
-  members every project module declares; `namesProjectDeclarations(_:byNameEnumCases:)`: whether an answer names
-  only the project's declarations. Code's editor colors names as Xcode does with them.
+  members every project module declares; `namesProjectDeclarations(_:)`: whether an answer is sure and names only
+  the project's declarations. Code's editor colors names as Xcode does with them.
 
 ### Definitions and references
 
@@ -113,7 +114,9 @@ print(model.explain(path: file, line: 12, character: 8))  // the chain, step by 
 ```
 
 - `answer(path:line:character:)`: an `Answer` with `state` (`AnswerState`: `exact`, `candidates`, `unknown`),
-  `sites` and `byNameOnly` (candidates only by name, as the receiver's type couldn't be told).
+  `sites`, `byNameOnly` (candidates only by name, as the receiver's type couldn't be told) and `isTupleElement`
+  (`item.title` of a tuple: exact, with no site, as nothing declares it). An element of a tuple literal takes its
+  slot's type from the tuple the whole is wanted as (`return (1, .star)`).
 - `location(of:)` (path, line, character, name and a preview line) and `place(of:)`.
 - `references(of:)` and `referenceCount(of:)` (nil when the answer is a guess).
 - `explain(path:line:character:)`: the chain at a position, step by step.

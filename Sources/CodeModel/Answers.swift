@@ -8,11 +8,14 @@ public struct Answer {
   public var sites: [Site]
   /// Candidates only because they have the right name, as the receiver's type couldn't be told.
   public var byNameOnly = false
+  /// A tuple's element (`item.title`): exact, with no site, as nothing declares it.
+  public var isTupleElement = false
 
-  package init(state: AnswerState, sites: [Site], byNameOnly: Bool = false) {
+  package init(state: AnswerState, sites: [Site], byNameOnly: Bool = false, isTupleElement: Bool = false) {
     self.state = state
     self.sites = sites
     self.byNameOnly = byNameOnly
+    self.isTupleElement = isTupleElement
   }
 }
 

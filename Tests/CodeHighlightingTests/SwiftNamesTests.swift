@@ -187,36 +187,37 @@ private func kind(_ code: String, _ word: String, _ occurrence: Int = 1) -> Synt
       return highlighter.tokens(ofLine: line).last { NSLocationInRange(at, $0.range) }?.kind
     }
     #expect(squareKind() == .otherMember)
-    // A project member after a dot waits for the model (SwiftUI's `.offset` beside a project's `offset`)…
+    // A member after a dot waits for the model (SwiftUI's `.offset` beside a project's `offset`)…
     highlighter.setProjectNames(ProjectNames(members: ["stormbucksSquare", "offset"]))
     #expect(squareKind() == .otherMember)
     _ = highlighter.takeStaleLines()
     let queries = highlighter.memberQueries()
-    #expect(queries.map(\.name) == ["offset", "offset", "stormbucksSquare"])
-    #expect(queries.last == MemberQuery(line: line, character: 48, name: "stormbucksSquare"))
-    // …which confirms one.
-    highlighter.setConfirmedMembers(["stormbucksSquare"])
-    #expect(highlighter.takeStaleLines() == [line])
+    // The file's own names after a dot are asked about too (`self.state`, `item.title`).
+    #expect(queries.contains(MemberQuery(line: line, character: 48, name: "stormbucksSquare")))
+    #expect(queries.filter { $0.name == "offset" }.count == 2)
+    #expect(queries.contains { $0.name == "title" })
+    // …which tells each place.
+    let title = queries.first { $0.name == "title" }!
+    highlighter.setMemberVerdicts([
+      MemberQuery(line: line, character: 48, name: "stormbucksSquare"): .project, title: .plain,
+    ])
+    #expect(highlighter.takeStaleLines().contains(line))
     #expect(squareKind() == .projectMember)
+    let titleAt = (endAnimation as NSString).range(of: "item.title").location + 5
+    #expect(highlighter.tokens(ofLine: title.line).last { NSLocationInRange(titleAt, $0.range) }?.kind ?? .plainText == .plainText)
+    // A verdict holds while its line is edited before it.
+    let text = NSMutableString(string: endAnimation)
+    var edited = SyntaxHighlighter(text: text, spec: LanguageCatalog.swift)
+    edited.setMemberVerdicts([MemberQuery(line: line, character: 48, name: "stormbucksSquare"): .project])
+    let at = text.range(of: ".stormbucksSquare").location
+    text.replaceCharacters(in: NSRange(location: at - 1, length: 0), with: "  ")
+    _ = edited.edit(range: NSRange(location: at - 1, length: 0), replacementLength: 2, in: text)
+    #expect(edited.tokens(ofLine: line).last { NSLocationInRange(at + 3, $0.range) }?.kind == .projectMember)
     // A bare name needs no confirming.
     var bare = SyntaxHighlighter(text: "func f() { render() }" as NSString, spec: LanguageCatalog.swift)
     bare.setProjectNames(ProjectNames(members: ["render"]))
     #expect(bare.tokens(ofLine: 0).last { $0.range.location == 11 }?.kind == .projectMember)
     #expect(bare.memberQueries().isEmpty)
-  }
-
-  @Test func implicitMembers() {
-    func implicit(_ line: String) -> Bool {
-      let text = line as NSString
-      return SwiftNames.isImplicitMember(in: text, at: text.range(of: ".x").location + 1)
-    }
-    #expect(implicit("f(.x)"))
-    #expect(implicit("return (1, .x)"))
-    #expect(implicit("case .x: break"))
-    #expect(implicit("let a: E = .x"))
-    #expect(!implicit("value.x"))
-    #expect(!implicit("f().x"))
-    #expect(!implicit("    .x(1)"))  // continues the line above
   }
 
   @Test func aDeclarationRecolorsTheLinesThatUseIt() {

@@ -150,9 +150,9 @@ textView.onCommandClick = { location in
 - `CodeTextEditing`: what project services need from any editor (`string`, `lineCount`, `currentSelection`,
   `caretLocation`, `selectionRange`, `isFocused`, `position(of:)`, `identifierRange(at:)`, `applyFormattedText(_:)`,
   `applyEditedText(_:actionName:)`, `goTo(line:column:length:)`, `toggleBreakpoint(atLine:)`,
-  `showQuickHelp(_:at:)`, `setProjectNames(types:members:allMembers:confirm:)`: the names the file's module declares
-  elsewhere, which Swift's highlighting colors as the project's, with a `MemberConfirmation` the editor calls once
-  edits settle to ask the language model which members after a dot are the project's). CodeKit makes `CodeTextView` adopt it, and its Windows and Linux editor adopts it too.
+  `showQuickHelp(_:at:)`, `setProjectNames(types:members:allMembers:resolve:)`: the names the file's module declares
+  elsewhere, which Swift's highlighting colors as the project's, with a `MemberResolution` the editor calls once
+  edits settle to ask the language model what each member after a dot is). CodeKit makes `CodeTextView` adopt it, and its Windows and Linux editor adopts it too.
 - `EditorPlaceholder`: the `open` (`<#`) and `close` (`#>`) markers, `ranges(in:range:)` and `scope(of:in:)` (the lines
   around a range, at most `maxLength` characters either side).
 

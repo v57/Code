@@ -161,7 +161,7 @@ case "check":
 case "files":
   for unit in project.units.prefix(project.projectUnits) {
     print(unit.path.hasPrefix(project.root + "/") ? String(unit.path.dropFirst(project.root.count + 1)) : unit.path, terminator: "  ")
-    print(unit.decls.count, "declarations")
+    print(project.modules[unit.moduleName]?.displayName ?? "?", unit.decls.count, "declarations")
   }
 
 case "decls":

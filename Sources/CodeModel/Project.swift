@@ -216,15 +216,12 @@ public final class Project {
     return (types, members, allMembers)
   }
 
-  /// Whether `answer` names only the project's own declarations (none of an SDK's or a dependency's). An answer by
-  /// name only counts when `byNameEnumCases` and it names only enum cases: for an implicit member (`.small`) whose
-  /// type couldn't be told, which another module's enum would have answered by its type.
-  public func namesProjectDeclarations(_ answer: Answer, byNameEnumCases: Bool = false) -> Bool {
-    guard answer.state != .unknown, !answer.sites.isEmpty else { return false }
-    if answer.byNameOnly, !byNameEnumCases { return false }
+  /// Whether `answer` is sure and names only the project's own declarations (none of an SDK's or a dependency's).
+  public func namesProjectDeclarations(_ answer: Answer) -> Bool {
+    guard answer.state != .unknown, !answer.byNameOnly, !answer.sites.isEmpty else { return false }
     return answer.sites.allSatisfy { site in
-      guard case .decl(let ref) = site, Int(ref.unit) < projectUnits, !units[Int(ref.unit)].isInterface else { return false }
-      return !answer.byNameOnly || decl(ref).kind == .enumCase
+      guard case .decl(let ref) = site else { return false }
+      return Int(ref.unit) < projectUnits && !units[Int(ref.unit)].isInterface
     }
   }
 

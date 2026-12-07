@@ -85,7 +85,7 @@ public struct ProjectNames: Equatable, Sendable {
   }
 }
 
-/// A place a project member's name follows a dot, for the language model to tell whether it's the project's
+/// A place a member's name follows a dot, for the language model to tell what it is
 /// (`SyntaxHighlighter.memberQueries()`). Line and character from 0, the character in UTF-16 units.
 public struct MemberQuery: Hashable, Sendable {
   public var line: Int
@@ -99,21 +99,46 @@ public struct MemberQuery: Hashable, Sendable {
   }
 }
 
+/// What the language model found a member after a dot to be (`SyntaxHighlighter.setMemberVerdicts`).
+public enum MemberVerdict: UInt8, Sendable {
+  /// The project's declaration: `projectMember`.
+  case project
+  /// Another module's: `otherMember`.
+  case other
+  /// Nothing declares it (a tuple's element, `item.title`): plain, as Xcode leaves it.
+  case plain
+}
+
+/// A member after a dot within its line: its name, and which of the line's members of that name it is. It holds while
+/// the line is edited elsewhere.
+struct MemberPlace: Hashable, Sendable {
+  var name: String
+  var occurrence: Int
+}
+
 /// The table names resolve against: the file's own declarations, counted per line so an edit can take a line's back,
 /// and the project's, set by the editor.
 public struct NameTable: Sendable {
   var typeCounts: [String: Int] = [:]
   var memberCounts: [String: Int] = [:]
   var project = ProjectNames()
-  /// Project members the model found after a dot in this file (`SyntaxHighlighter.setConfirmedMembers`).
-  var confirmed: Set<String> = []
+  /// What the model found each name after a dot to be, where all its places agree (`setMemberVerdicts`): for the
+  /// places it wasn't asked about, and labels, which take their callee's.
+  var verdicts: [String: MemberVerdict] = [:]
 
   public init() {}
 
   func isType(_ name: String) -> Bool { typeCounts[name] != nil || project.types.contains(name) }
   func isMember(_ name: String) -> Bool { memberCounts[name] != nil || project.members.contains(name) }
-  /// A name after a dot: the file's members, or the project's the model confirmed.
-  func isReachableMember(_ name: String) -> Bool { memberCounts[name] != nil || confirmed.contains(name) }
+  /// A name after a dot: as the model found it, else the file's members are the project's.
+  func memberKind(_ name: String, verdict: MemberVerdict?) -> SyntaxKind {
+    switch verdict ?? verdicts[name] {
+    case .project: return .projectMember
+    case .other: return .otherMember
+    case .plain: return .plainText
+    case nil: return memberCounts[name] != nil ? .projectMember : .otherMember
+    }
+  }
 
   /// Adds (`by: 1`) or takes back (`by: -1`) declarations; names the file now declares or no longer declares go
   /// into `changed`.
@@ -161,30 +186,20 @@ public enum SwiftNames {
     #"\s*(?:\[([^\]]*)\]\s*)?(?:\(([^()]*)\)|([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*))?\s*(?:(?:async|throws|rethrows)\b\s*)*(?:\([^()]*\)\s*)?(?:->\s*[^{}]*?)?\s*\bin\b"#
   )!
 
-  /// Whether the member at `character` of `line` is an implicit one (`.small`, no expression before its dot): its
-  /// type comes from where it's used.
-  public static func isImplicitMember(in line: NSString, at character: Int) -> Bool {
-    var i = character - 1
-    guard i >= 0, i < line.length, line.character(at: i) == 0x2E else { return false }
-    i -= 1
-    while i >= 0, line.character(at: i) == 0x20 || line.character(at: i) == 0x09 { i -= 1 }
-    // A dot that starts its line continues the expression on the line above.
-    guard i >= 0 else { return false }
-    if "(,:[=?!<>&|{".utf16.contains(line.character(at: i)) { return true }
-    // After a keyword (`return .small`, `case .small`).
-    var start = i
-    while start >= 0, let scalar = Unicode.Scalar(line.character(at: start)), CharacterSet.letters.contains(scalar) {
-      start -= 1
-    }
-    let word = line.substring(with: NSRange(location: start + 1, length: i - start))
-    return ["return", "case", "in", "else", "throw", "await", "try"].contains(word)
+  /// The place of a member after a dot within its line (`MemberPlace`), counting `occurrences` as the line's refs go
+  /// by in order; nil for anything else (a label carries its callee's name, not its own).
+  static func memberPlace(of ref: NameRef, occurrences: inout [String: Int]) -> MemberPlace? {
+    guard ref.use == .member, ref.range.length == ref.name.utf16.count else { return nil }
+    let occurrence = occurrences[ref.name, default: 0]
+    occurrences[ref.name] = occurrence + 1
+    return MemberPlace(name: ref.name, occurrence: occurrence)
   }
 
-  /// How `ref` is colored against `names`.
-  public static func kind(of ref: NameRef, in names: NameTable) -> SyntaxKind {
+  /// How `ref` is colored against `names`; `verdict`: what the model found at its place, for a member after a dot.
+  public static func kind(of ref: NameRef, in names: NameTable, verdict: MemberVerdict? = nil) -> SyntaxKind {
     switch ref.use {
     case .type: return names.isType(ref.name) ? .projectType : .otherType
-    case .member: return names.isReachableMember(ref.name) ? .projectMember : .otherMember
+    case .member: return names.memberKind(ref.name, verdict: verdict)
     case .bare: return names.isMember(ref.name) ? .projectMember : .plainText
     case .call:
       if names.isMember(ref.name) { return .projectMember }
@@ -192,12 +207,17 @@ public enum SwiftNames {
     }
   }
 
-  /// Tokens with each line's references resolved against `names`, in order.
-  static func merge(_ tokens: [CodeToken], _ refs: [NameRef], shift: Int, names: NameTable) -> [CodeToken] {
+  /// Tokens with each line's references resolved against `names` and the line's `verdicts`, in order.
+  static func merge(
+    _ tokens: [CodeToken], _ refs: [NameRef], shift: Int, names: NameTable, verdicts: [MemberPlace: MemberVerdict] = [:]
+  ) -> [CodeToken] {
     var resolved: [CodeToken] = []
     resolved.reserveCapacity(refs.count)
+    var occurrences: [String: Int] = [:]
     for ref in refs {
-      let kind = kind(of: ref, in: names)
+      var verdict: MemberVerdict?
+      if !verdicts.isEmpty, let place = memberPlace(of: ref, occurrences: &occurrences) { verdict = verdicts[place] }
+      let kind = kind(of: ref, in: names, verdict: verdict)
       if kind != .plainText {
         resolved.append(CodeToken(range: NSRange(location: ref.range.location + shift, length: ref.range.length), kind: kind))
       }

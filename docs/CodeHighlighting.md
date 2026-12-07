@@ -102,8 +102,11 @@ if let swift = CodeHighlighter.spec(forLanguage: "swift") {
 - Swift only: `setProjectNames(_:)` (`ProjectNames`: the top-level types and the members the file's module declares
   in its other files, and `allMembers`, what any of the project's modules declares). An unqualified name among them is
   the project's. After a dot a name alone says too little (a project's `offset` property beside SwiftUI's
-  `.offset(x:)`): `memberQueries()` lists where such a member follows a dot (`MemberQuery`), a language model tells
-  which are the project's, and `setConfirmedMembers(_:)` colors those. A declaration added or removed recolors the
+  `.offset(x:)`, a tuple's `title` beside a type's): `memberQueries()` lists where a member the file or the project
+  declares follows a dot (`MemberQuery`), a language model tells what each is, and `setMemberVerdicts(_:)` colors them
+  (`MemberVerdict`: the project's, another module's, or plain for what nothing declares). A place keeps its verdict
+  while its line is edited elsewhere; until the model answers, the file's own names are the project's and the rest
+  another module's. A declaration added or removed recolors the
   lines that use the name: after `edit`, `continuePending`, or either setter, `takeStaleLines()` lists the lines to
   re-color besides the rescanned ones.
 - `LineIndex`: line starts of a text, with `count`, `line(containing:)`, `range(ofLine:)`,

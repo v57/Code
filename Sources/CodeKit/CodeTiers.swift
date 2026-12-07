@@ -132,11 +132,11 @@
       return await model(for: language).moduleNames(path: url.standardizedFileURL.path)
     }
 
-    /// Which of the members at `queries` (after a dot) the file's language model is sure are the project's: a name
-    /// counts when some place resolves to the project's declarations and none to another module's.
-    func projectMembers(url: URL, text: String, queries: [MemberQuery]) async -> Set<String> {
-      guard let language = Self.language(for: url) else { return [] }
-      return await model(for: language).projectMembers(path: url.standardizedFileURL.path, text: text, queries: queries)
+    /// What the file's language model finds the members at `queries` (after a dot) to be; a place it can't tell is left
+    /// out.
+    func memberVerdicts(url: URL, text: String, queries: [MemberQuery]) async -> [MemberQuery: MemberVerdict] {
+      guard let language = Self.language(for: url) else { return [:] }
+      return await model(for: language).memberVerdicts(path: url.standardizedFileURL.path, text: text, queries: queries)
     }
 
     /// Every place the file's language model is sure names the symbol at a position, its declaration included, for
@@ -469,26 +469,29 @@
       }
     }
 
-    func projectMembers(path: String, text: String, queries: [MemberQuery]) async -> Set<String> {
+    func memberVerdicts(path: String, text: String, queries: [MemberQuery]) async -> [MemberQuery: MemberVerdict] {
       await withCheckedContinuation { continuation in
         queue.async { [self] in
-          guard let model = prepare(path: path, text: text) else { return continuation.resume(returning: []) }
-          let lines = text.components(separatedBy: "\n")
-          var project: Set<String> = []
-          var other: Set<String> = []
-          for query in queries where !other.contains(query.name) {
+          guard let model = prepare(path: path, text: text) else { return continuation.resume(returning: [:]) }
+          var verdicts: [MemberQuery: MemberVerdict] = [:]
+          for query in queries {
             let answer = model.answer(path: path, line: query.line, character: query.character)
-            guard answer.state != .unknown else { continue }
-            let implicit = query.line < lines.count && SwiftNames.isImplicitMember(in: lines[query.line] as NSString, at: query.character)
-            if model.project.namesProjectDeclarations(answer, byNameEnumCases: implicit) {
-              project.insert(query.name)
-            } else if !answer.byNameOnly {
-              other.insert(query.name)
-            }
+            if let verdict = Self.verdict(of: answer, in: model.project) { verdicts[query] = verdict }
           }
-          continuation.resume(returning: project.subtracting(other))
+          continuation.resume(returning: verdicts)
         }
       }
+    }
+
+    /// How an answer colors a member: the project's declarations, another module's, or nothing that declares it (a
+    /// tuple's element, a local); nil when the model can't tell.
+    static func verdict(of answer: Answer, in project: Project) -> MemberVerdict? {
+      guard answer.state != .unknown, !answer.byNameOnly else { return nil }
+      if answer.isTupleElement { return .plain }
+      if project.namesProjectDeclarations(answer) { return .project }
+      guard !answer.sites.isEmpty else { return nil }
+      if answer.sites.allSatisfy({ if case .decl = $0 { return false } else { return true } }) { return .plain }
+      return .other
     }
 
     func symbols(path: String, text: String, line: Int, column: Int, countReferences: Bool) async

@@ -1186,7 +1186,11 @@ private final class HeaderReader {
     if isText(i, "const"), isText(i + 1, "struct") { i += 1 }
     if isText(i, "struct") || isText(i, "union") {
       i += 1
-      while isMacroWord(i) { _ = trailing(&i) }
+      var isBridged = false
+      while isMacroWord(i) {
+        if word(i).hasPrefix("CF_BRIDGED") { isBridged = true }
+        _ = trailing(&i)
+      }
       var tag: String?
       if isWord(i) {
         tag = word(i)
@@ -1236,7 +1240,11 @@ private final class HeaderReader {
       if isWord(nameIndex) {
         let name = word(nameIndex)
         if stars || name.hasSuffix("Ref") {
-          let swift = name.hasSuffix("Ref") ? String(name.dropLast(3)) : name
+          // Only a Core Foundation type loses its `Ref` (`CFStringRef` of `__CFString`, `CGContextRef` of `CGContext`, a
+          // bridged one); another opaque pointer keeps its name (`IconRef` of `OpaqueIconRef` isn't an `Icon`).
+          let base = String(name.dropLast(3))
+          let isCF = name.hasSuffix("Ref") && (isBridged || tag == "__" + base || tag == base)
+          let swift = isCF ? base : name
           let noted = importer.notes[name]?.swiftName ?? swift
           emit("public class \(noted) {}", line)
           foundClasses.append((name, noted))

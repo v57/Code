@@ -72,19 +72,20 @@ public struct TextEdit: Equatable, Sendable {
   /// Shows Quick Help for the symbol at `range` (⌥-click).
   func showQuickHelp(_ text: String, at range: NSRange)
   /// The names the file's module declares in its other files, so the highlighter colors them as the project's
-  /// (`SyntaxHighlighter.setProjectNames`). `confirm` takes the text and the places one of `allMembers` (any of the
-  /// project's modules declares it) follows a dot (`SyntaxHighlighter.memberQueries()`) and returns the names the
-  /// language model found to be the project's there; the editor asks it again once edits settle. Editors without that
-  /// highlighter ignore them.
-  func setProjectNames(types: Set<String>, members: Set<String>, allMembers: Set<String>, confirm: MemberConfirmation?)
+  /// (`SyntaxHighlighter.setProjectNames`). `resolve` takes the text and the places a member the file or the project
+  /// declares (`allMembers`: any of its modules) follows a dot (`SyntaxHighlighter.memberQueries()`) and returns what
+  /// the language model found each to be; the editor asks it again once edits settle. Editors without that highlighter
+  /// ignore them.
+  func setProjectNames(types: Set<String>, members: Set<String>, allMembers: Set<String>, resolve: MemberResolution?)
 }
 
-/// Returns which of the members at the places asked about are the project's, for a text (`setProjectNames`).
-public typealias MemberConfirmation = @Sendable (_ text: String, _ queries: [MemberQuery]) async -> Set<String>
+/// What the members at the places asked about are, for a text (`setProjectNames`); a place the model can't tell is
+/// left out.
+public typealias MemberResolution = @Sendable (_ text: String, _ queries: [MemberQuery]) async -> [MemberQuery: MemberVerdict]
 
 extension CodeTextEditing {
   public func setProjectNames(
-    types: Set<String>, members: Set<String>, allMembers: Set<String>, confirm: MemberConfirmation?
+    types: Set<String>, members: Set<String>, allMembers: Set<String>, resolve: MemberResolution?
   ) {}
 
   /// The identifier around `location`, by the text alone.

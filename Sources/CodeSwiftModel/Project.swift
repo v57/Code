@@ -106,26 +106,77 @@ final class SwiftLayout: ProjectLayout {
     return paths.sorted()
   }
 
-  /// The targets of the root's `Package.swift`, as SwiftPM evaluates it (`swift package dump-package`, which runs the
-  /// manifest without resolving anything): a manifest is code, so its folders can't be read from its text.
+  /// The targets of the root's `Package.swift` and of the packages inside the project (an Xcode project's local
+  /// packages, `Sources/Package.swift`), as SwiftPM evaluates them (`swift package dump-package`, which runs a manifest
+  /// without resolving anything): a manifest is code, so its folders can't be read from its text.
   private func readManifest(root: String) {
-    guard FileManager.default.fileExists(atPath: root + "/Package.swift") else { return }
+    let manifests = Self.manifestFolders(in: root)
+    guard !manifests.isEmpty else { return }
     let start = DispatchTime.now()
     defer { manifestMilliseconds = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000 }
+    #if os(macOS) || os(Linux) || os(Windows)
+    // Each manifest runs in a process of its own: side by side.
+    var found = Array(repeating: [(path: String, name: String)](), count: manifests.count)
+    let lock = NSLock()
+    DispatchQueue.concurrentPerform(iterations: manifests.count) { index in
+      let targets = Self.dumpTargets(root + (manifests[index].isEmpty ? "" : "/" + manifests[index]))
+      let prefix = manifests[index].isEmpty ? "" : manifests[index] + "/"
+      lock.lock()
+      found[index] = targets.map { (path: $0.path.isEmpty ? String(prefix.dropLast()) : prefix + $0.path, name: $0.name) }
+      lock.unlock()
+    }
+    targetFolders = found.flatMap { $0 }
+    targetFolders.sort { $0.path.count > $1.path.count }
+    #endif
+  }
+
+  /// The folders under `root`, relative to it, that hold a `Package.swift`: the root's own ("") and those at most three
+  /// levels down, outside build and dependency folders. At most 16.
+  static func manifestFolders(in root: String) -> [String] {
+    let manager = FileManager.default
+    var found: [String] = []
+    if manager.fileExists(atPath: root + "/Package.swift") { found.append("") }
+    var level = [""]
+    for _ in 0..<3 {
+      var next: [String] = []
+      for folder in level {
+        let path = folder.isEmpty ? root : root + "/" + folder
+        for entry in ((try? manager.contentsOfDirectory(atPath: path)) ?? []).sorted() {
+          guard !entry.hasPrefix("."), !["build", "node_modules", "Pods", "Carthage", "DerivedData"].contains(entry),
+            !entry.hasSuffix(".xcodeproj"), !entry.hasSuffix(".xcworkspace"), !entry.hasSuffix(".app")
+          else { continue }
+          let relative = folder.isEmpty ? entry : folder + "/" + entry
+          var isDirectory: ObjCBool = false
+          guard manager.fileExists(atPath: root + "/" + relative, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+          if manager.fileExists(atPath: root + "/" + relative + "/Package.swift") {
+            found.append(relative)
+            if found.count >= 16 { return found }
+          }
+          next.append(relative)
+        }
+      }
+      level = next
+    }
+    return found
+  }
+
+  /// A package's target folders, relative to its own folder ("" for the package itself), with their module names.
+  private static func dumpTargets(_ directory: String) -> [(path: String, name: String)] {
     #if os(macOS) || os(Linux) || os(Windows)
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["swift", "package", "dump-package"]
-    process.currentDirectoryURL = URL(fileURLWithPath: root)
+    process.currentDirectoryURL = URL(fileURLWithPath: directory)
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice
-    guard (try? process.run()) != nil else { return }
+    guard (try? process.run()) != nil else { return [] }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     guard process.terminationStatus == 0, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let targets = json["targets"] as? [[String: Any]]
-    else { return }
+    else { return [] }
+    var folders: [(path: String, name: String)] = []
     for target in targets {
       guard let name = target["name"] as? String else { continue }
       let kind = target["type"] as? String ?? "regular"
@@ -133,12 +184,13 @@ final class SwiftLayout: ProjectLayout {
       var path = (target["path"] as? String) ?? ((kind == "test" ? "Tests/" : "Sources/") + name)
       while path.hasSuffix("/") { path.removeLast() }
       if path.hasPrefix("./") { path.removeFirst(2) }
-      targetFolders.append((path == "." ? "" : path, name))
+      folders.append((path == "." ? "" : path, name))
     }
-    targetFolders.sort { $0.path.count > $1.path.count }
+    return folders
+    #else
+    return []
     #endif
   }
-
 
   /// A file's module: the manifest's target whose folder holds it, else from where it is (`Sources/<Module>/…` or
   /// `Tests/<Module>/…`), anything else on its own.

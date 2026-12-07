@@ -274,7 +274,7 @@
         guard let names = await tiers.moduleNames(url: url) else { return }
         textView?.setProjectNames(types: names.types, members: names.members, allMembers: names.allMembers) {
           text, queries in
-          await tiers.projectMembers(url: url, text: text, queries: queries)
+          await tiers.memberVerdicts(url: url, text: text, queries: queries)
         }
       }
     }
