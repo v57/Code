@@ -61,11 +61,8 @@ struct CodeCommands: Commands {
       Button("Keep Tab Open") { workspace?.selectedDocument.map { workspace?.keep($0) } }
         .disabled(workspace?.selectedDocument.map { workspace?.isPreview($0) == true } != true)
       #if os(macOS)
-        Button("Close Window") {
-          let window = NSApp.keyWindow
-          guard let model else { return window?.performClose(nil) ?? () }
-          model.closeWindow { window?.performClose(nil) }
-        }
+        // A project's window asks about unsaved changes itself (kitWindowShouldClose), as its close button does.
+        Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
           .keyboardShortcut("w", modifiers: [.command, .shift])
       #endif
     }

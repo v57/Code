@@ -85,32 +85,37 @@ extension WindowModel {
     closeTabs(workspace.tabs) { [workspace] in workspace.closeAll() }
   }
 
-  /// Closes the window (File ▸ Close Window), asking first about unsaved changes with saving off.
-  func closeWindow(_ close: @escaping () -> Void) {
-    closeTabs(workspace.unsavedDocuments, close: close)
+  /// The window is about to close (its close button, File ▸ Close Window): with saving off and edits not written,
+  /// asks and returns true; `close` closes it after Save or Don't Save.
+  func asksBeforeClosingWindow(_ close: @escaping () -> Void) -> Bool {
+    let unsaved = workspace.unsavedDocuments
+    guard workspace.autoSave == .off, !unsaved.isEmpty else { return false }
+    unsavedQuestion = UnsavedChangesQuestion(documents: unsaved, isQuitting: false, proceed: close)
+    return true
   }
 }
 
 extension View {
-  /// Shows the window's question about unsaved changes.
+  /// Shows the window's question about unsaved changes, also before the window closes.
   func unsavedChangesQuestion(model: WindowModel) -> some View {
     let question = model.unsavedQuestion
-    return kitConfirmation(
-      question?.title ?? "",
-      isPresented: Binding(
-        get: { model.unsavedQuestion != nil },
-        set: { isPresented in
-          guard !isPresented, let question = model.unsavedQuestion else { return }
-          model.unsavedQuestion = nil
-          question.answer(.cancel)
-        }),
-      message: question?.message, systemImage: "square.and.arrow.down", hue: .blue,
-      buttons: [
-        KitConfirmationButton("Don’t Save", role: .destructive) { question?.answer(.discard) },
-        KitConfirmationButton(question?.isQuitting == true ? "Save and Quit" : "Save", isDefault: true) {
-          question?.answer(.save)
-        },
-      ])
+    return kitWindowShouldClose { [weak model] close in model?.asksBeforeClosingWindow(close) ?? false }
+      .kitConfirmation(
+        question?.title ?? "",
+        isPresented: Binding(
+          get: { model.unsavedQuestion != nil },
+          set: { isPresented in
+            guard !isPresented, let question = model.unsavedQuestion else { return }
+            model.unsavedQuestion = nil
+            question.answer(.cancel)
+          }),
+        message: question?.message, systemImage: "square.and.arrow.down", hue: .blue,
+        buttons: [
+          KitConfirmationButton("Don’t Save", role: .destructive) { question?.answer(.discard) },
+          KitConfirmationButton(question?.isQuitting == true ? "Save and Quit" : "Save", isDefault: true) {
+            question?.answer(.save)
+          },
+        ])
   }
 
   /// Saves the window's documents as Settings say when it loses the focus to another window or app.
