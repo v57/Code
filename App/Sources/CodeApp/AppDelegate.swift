@@ -15,11 +15,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidResignActive(_ notification: Notification) {
-    AppState.shared.flushAll()
+    AppState.shared.appLostFocus()
   }
 
-  /// Runs before any window closes, so every project's session is saved.
+  /// Runs before any window closes, so every project's session is saved. With saving off, unsaved changes are
+  /// asked about first.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    let asks = AppState.shared.askBeforeQuitting { quits in
+      if quits { AppState.shared.flushAll() }
+      NSApp.reply(toApplicationShouldTerminate: quits)
+    }
+    if asks { return .terminateLater }
     AppState.shared.flushAll()
     return .terminateNow
   }

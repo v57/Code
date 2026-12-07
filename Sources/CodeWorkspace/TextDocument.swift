@@ -12,10 +12,31 @@ import Observation
 /// The editor owns the live text while the file is open. It calls
 /// `markEdited()` on each change and supplies the current text through
 /// `textProvider`, so a keystroke never copies the whole file. The text is only
-/// copied out when a save actually runs: about a second after typing pauses
-/// (`saveDelay`), and right away on `flush()`, which the app calls when
-/// switching tabs, closing, deactivating and quitting.
+/// copied out when a save actually runs: as `autoSave` says (by default about a
+/// second after typing pauses, `saveDelay`, and when the file or the window
+/// loses focus, `autosave(_:)`), on ⌘S (`save()`), and right away on `flush()`,
+/// which the app calls before a build, a rename, closing and quitting.
 @MainActor @Observable public final class TextDocument: Identifiable {
+  /// When edits are written without ⌘S.
+  public enum AutoSave: String, CaseIterable, Sendable {
+    /// A moment after typing pauses (`saveDelay`), and when the file or window loses focus.
+    case afterDelay
+    /// When the file loses focus: another tab, another window or app.
+    case onFocusChange
+    /// When the window loses focus: another window or app.
+    case onWindowChange
+    /// Only ⌘S (and before a build or a rename); closing asks about unsaved changes.
+    case off
+  }
+
+  /// What took the focus from a document, for `autosave(_:)`.
+  public enum FocusChange: Sendable {
+    /// Another tab was selected.
+    case file
+    /// Its window lost the focus, to another window or app.
+    case window
+  }
+
   public enum Content: Equatable, Sendable {
     case loading
     case text
@@ -60,6 +81,15 @@ import Observation
   /// Called on the first edit after loading (the workspace pins preview tabs).
   @ObservationIgnored public var onEdit: (@MainActor () -> Void)?
   @ObservationIgnored public var saveDelay: Duration = .seconds(1)
+  /// When edits are written without ⌘S; the workspace sets it from the settings.
+  @ObservationIgnored public var autoSave: AutoSave = .afterDelay {
+    didSet {
+      guard autoSave != oldValue else { return }
+      saveTask?.cancel()
+      saveTask = nil
+      if autoSave == .afterDelay, hasPendingEdits { scheduleSave() }
+    }
+  }
   /// The platform editor's state for this document. The AppKit editor keeps
   /// its text view here, so switching tabs keeps undo history, scroll
   /// position and selection; it goes away with the document.
@@ -80,6 +110,8 @@ import Observation
   @ObservationIgnored public var pendingSelection: (line: Int, column: Int, length: Int)?
   /// An explicit save is running its `preSave`.
   public private(set) var isSaving = false
+  /// Edits not written yet (also while a delayed save waits).
+  public var hasUnsavedChanges: Bool { hasPendingEdits }
 
   @ObservationIgnored private var hasPendingEdits = false
   @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -207,6 +239,10 @@ import Observation
     saveTask?.cancel()
     // An explicit save is about to write; no autosave in between.
     if isSaving { return }
+    if autoSave == .afterDelay { scheduleSave() }
+  }
+
+  private func scheduleSave() {
     saveTask = Task { [weak self, saveDelay] in
       try? await Task.sleep(for: saveDelay)
       guard !Task.isCancelled else { return }
@@ -231,15 +267,59 @@ import Observation
       finishSave()
       return
     }
-    // No autosave while formatting: the save below writes once.
+    beginSave()
+    Task {
+      await preSave()
+      endSave()
+    }
+  }
+
+  /// ⌘S's save, returning once the file is written (Save in a question about unsaved changes). A save already
+  /// running writes on its own.
+  public func saveNow() async {
+    guard content == .text, !isSaving else { return }
+    guard let preSave else {
+      finishSave()
+      return
+    }
+    beginSave()
+    await preSave()
+    endSave()
+  }
+
+  private func beginSave() {
+    // No autosave while formatting: the save writes once.
     saveTask?.cancel()
     saveTask = nil
     isSaving = true
-    Task {
-      await preSave()
-      isSaving = false
-      finishSave()
+  }
+
+  private func endSave() {
+    isSaving = false
+    finishSave()
+  }
+
+  /// The document lost the focus: saves as `autoSave` says. A save on a focus or window change is a save as ⌘S's
+  /// (formatted, trimmed); after a delay it only writes what is pending, as the delayed save does.
+  public func autosave(_ change: FocusChange) {
+    guard content == .text, hasPendingEdits, !isSaving else { return }
+    switch autoSave {
+    case .afterDelay: flush()
+    case .onFocusChange: save()
+    case .onWindowChange: if change == .window { save() }
+    case .off: break
     }
+  }
+
+  /// Drops the edits not written yet (Don't Save): the file keeps what it has, and the editor shows it again.
+  public func discardChanges() {
+    guard hasPendingEdits else { return }
+    saveTask?.cancel()
+    saveTask = nil
+    hasPendingEdits = false
+    saveState = .saved
+    textProvider = nil
+    revision += 1
   }
 
   private func finishSave() {

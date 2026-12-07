@@ -166,7 +166,7 @@ struct FormattingSettingsView: View {
       footer:
         "The formatter runs before the file is written, so it is written once, formatted. Formatters read their own config files (.swift-format, .prettierrc, …) from the file’s folder upward."
     ) {
-      FormRow("Format when saving", help: "Before the file is written (⌘S)", systemImage: "text.alignleft", hue: .orange) {
+      FormRow("Format when saving", help: "Before ⌘S writes the file, and saves when focus or the window changes", systemImage: "text.alignleft", hue: .orange) {
         Toggle("Format when saving (⌘S)", isOn: $formatOnSave).kitLabelsHidden()
       }
       .preview(height: EditorPreview.height(lines: 2, configuration: editor.configuration)) {

@@ -61,6 +61,8 @@ import SwiftUI
   var renaming: URL?
   var renameText = ""
   var trashCandidate: URL?
+  /// With saving off: the question about unsaved changes before tabs close, the window closes or Code quits.
+  var unsavedQuestion: UnsavedChangesQuestion?
   /// Shows another project folder in this window (the sidebar's Projects card), or brings forward the window it is
   /// open in. Set by the window.
   @ObservationIgnored var switchProject: (URL) -> Void = { AppState.shared.open($0) }

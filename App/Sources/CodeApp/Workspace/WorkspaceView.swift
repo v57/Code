@@ -49,6 +49,8 @@ struct WorkspaceView: View {
       }
     #endif
     .focusedSceneValue(\.windowModel, model)
+    .unsavedChangesQuestion(model: model)
+    .savesWhenWindowLosesFocus(workspace)
     .kitPrompt(
       promptTitle, isPresented: $model.isPromptPresented, text: $model.promptText, message: promptMessage,
       systemImage: promptSymbol, field: KitPromptField(help: "Use “/” to create folders along the way."),

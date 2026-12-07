@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The open files as the kit's tab strip, floating over the editor (Go Back and Go Forward are in the toolbar):
 /// each with its file icon, the selected tab raised, a close button on the selected and hovered tab, a dot on one
-/// whose edits are still being saved, the preview tab's name in italics. ⌥-clicking a close button closes the other tabs. A double click keeps the preview tab open;
+/// whose edits aren't saved yet, the preview tab's name in italics. ⌥-clicking a close button closes the other tabs. A double click keeps the preview tab open;
 /// tabs reorder by dragging; a tab's context menu has the tab actions (also in the File menu).
 struct TabBar: View {
   @Environment(Workspace.self) private var workspace
@@ -20,9 +20,9 @@ struct TabBar: View {
         guard let document = document(id) else { return }
         // ⌥-click closes every other tab, as in Safari and Xcode.
         if KitDesktop.modifierKeys.contains(.option) {
-          workspace.closeOthers(document)
+          model.closeOtherTabs(document)
         } else {
-          workspace.close(document)
+          model.closeTab(document)
         }
       },
       onMove: move
@@ -61,12 +61,12 @@ struct TabBar: View {
 
   @ViewBuilder private func menu(for document: TextDocument) -> some View {
     let name = document.url.lastPathComponent
-    Button("Close") { workspace.close(document) }
+    Button("Close") { model.closeTab(document) }
       .kitMenuPreview(
         document.saveState != .saved ? "Closes \(name). It has unsaved changes." : "Closes \(name)’s tab.")
-    Button("Close Others") { workspace.closeOthers(document) }
+    Button("Close Others") { model.closeOtherTabs(document) }
       .kitMenuPreview("Closes every tab but \(name).")
-    Button("Close All") { workspace.closeAll() }
+    Button("Close All") { model.closeAllTabs() }
       .kitMenuPreview(workspace.tabs.count == 1 ? "Closes the only tab." : "Closes all \(workspace.tabs.count) tabs.")
     if workspace.isPreview(document) {
       Button("Keep Open") { workspace.keep(document) }

@@ -287,6 +287,14 @@
           menu.highlighted = index.flatMap { menu.content.rows.indices.contains($0) ? menu.content.rows[$0].id : nil }
         }
       case "save": document?.save()
+      // ⌘W on the selected tab (asks with saving off), and the answer to the question about unsaved changes.
+      case "closetab": model.workspace.selectedDocument.map { model.closeTab($0) }
+      case "unsaved":
+        let question = model.unsavedQuestion
+        model.unsavedQuestion = nil
+        question?.answer(argument == "save" ? .save : argument == "discard" ? .discard : .cancel)
+      // The window losing the focus, as when another window or app takes it.
+      case "losefocus": model.workspace.windowLostFocus()
       case "projectgroup":
         // projectgroup:<name>:on|off opens or closes a group of the Projects card, as a click on its row does (a
         // group of any account: which are closed is Code's own, the same in every window).
@@ -533,6 +541,8 @@
         lines.append("history: back \(services.canGoBack) forward \(services.canGoForward)")
         lines.append("background: \(AppState.shared.debugBackgroundSummary)")
         lines.append("toasts: \(AppState.shared.debugToasts)")
+        lines.append(
+          "unsaved: \(model.workspace.unsavedDocuments.map(\.name)) autosave \(model.workspace.autoSave.rawValue) question \(model.unsavedQuestion.map { "\($0.title) quitting \($0.isQuitting)" } ?? "-")")
         lines.append("sheets: upload \(model.appStoreUpload.map { "\($0.scheme.name) for \($0.target?.workspace.name ?? "this")" } ?? "-") notarization \(model.notarizationSetup.map { $0.target?.workspace.name ?? "this" } ?? "-")")
         lines.append(
           "detached: "

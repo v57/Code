@@ -53,15 +53,19 @@ struct CodeCommands: Commands {
       .disabled(workspace?.selectedDocument == nil)
       Button("Close Tab") { closeTab() }
         .keyboardShortcut("w")
-      Button("Close Other Tabs") { workspace?.selectedDocument.map { workspace?.closeOthers($0) } }
+      Button("Close Other Tabs") { workspace?.selectedDocument.map { model?.closeOtherTabs($0) } }
         .keyboardShortcut("w", modifiers: [.command, .option])
         .disabled((workspace?.tabs.count ?? 0) < 2)
-      Button("Close All Tabs") { workspace?.closeAll() }
+      Button("Close All Tabs") { model?.closeAllTabs() }
         .disabled(workspace?.tabs.isEmpty != false)
       Button("Keep Tab Open") { workspace?.selectedDocument.map { workspace?.keep($0) } }
         .disabled(workspace?.selectedDocument.map { workspace?.isPreview($0) == true } != true)
       #if os(macOS)
-        Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+        Button("Close Window") {
+          let window = NSApp.keyWindow
+          guard let model else { return window?.performClose(nil) ?? () }
+          model.closeWindow { window?.performClose(nil) }
+        }
           .keyboardShortcut("w", modifiers: [.command, .shift])
       #endif
     }
@@ -326,8 +330,8 @@ struct CodeCommands: Commands {
   /// ⌘W closes the current tab, or the window when no tab is open, as in
   /// VS Code and Zed.
   private func closeTab() {
-    if let workspace, let document = workspace.selectedDocument {
-      workspace.close(document)
+    if let model, let document = model.workspace.selectedDocument {
+      model.closeTab(document)
     } else {
       #if os(macOS)
         NSApp.keyWindow?.performClose(nil)

@@ -351,4 +351,108 @@ private final class TempFolder {
     document.flush()
     #expect(try String(contentsOf: url, encoding: .utf8) == "mine")
   }
+
+  /// A loaded document with live text the test changes, its edits marked.
+  private func editedDocument(in temp: TempFolder, mode: TextDocument.AutoSave) async throws -> (TextDocument, URL) {
+    let url = temp.url.appendingPathComponent("a.txt")
+    try "one".write(to: url, atomically: true, encoding: .utf8)
+    let document = TextDocument(url: url)
+    document.autoSave = mode
+    document.saveDelay = .milliseconds(10)
+    await document.load()
+    document.textProvider = { "two" }
+    document.markEdited()
+    return (document, url)
+  }
+
+  @Test func eachAutoSaveModeWritesOnItsOwnChange() async throws {
+    let temp = try TempFolder()
+    func onDisk(_ url: URL) throws -> String { try String(contentsOf: url, encoding: .utf8) }
+
+    // After a delay: a pause in typing writes, and a focus change writes at once.
+    var (document, url) = try await editedDocument(in: temp, mode: .afterDelay)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(try onDisk(url) == "two")
+
+    // When focus changes: no delayed save; leaving the file writes (an explicit save).
+    (document, url) = try await editedDocument(in: temp, mode: .onFocusChange)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(try onDisk(url) == "one")
+    #expect(document.hasUnsavedChanges)
+    document.autosave(.file)
+    #expect(try onDisk(url) == "two")
+    #expect(!document.hasUnsavedChanges)
+
+    // When the window changes: another tab keeps the edits, the window losing focus writes them.
+    (document, url) = try await editedDocument(in: temp, mode: .onWindowChange)
+    document.autosave(.file)
+    #expect(try onDisk(url) == "one")
+    document.autosave(.window)
+    #expect(try onDisk(url) == "two")
+
+    // Off: only ⌘S writes.
+    (document, url) = try await editedDocument(in: temp, mode: .off)
+    try await Task.sleep(for: .milliseconds(200))
+    document.autosave(.file)
+    document.autosave(.window)
+    #expect(try onDisk(url) == "one")
+    #expect(document.saveState == .unsaved)
+    document.save()
+    #expect(try onDisk(url) == "two")
+    #expect(document.saveState == .saved)
+  }
+
+  @Test func explicitSaveOnFocusChangeRunsPreSave() async throws {
+    let temp = try TempFolder()
+    let (document, url) = try await editedDocument(in: temp, mode: .onFocusChange)
+    var live = "two"
+    document.textProvider = { live }
+    document.preSave = { live = "formatted" }
+    document.autosave(.file)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(try String(contentsOf: url, encoding: .utf8) == "formatted")
+  }
+
+  @Test func discardingKeepsTheFileAndSaveNowWaits() async throws {
+    let temp = try TempFolder()
+    var (document, url) = try await editedDocument(in: temp, mode: .off)
+    let revision = document.revision
+    document.discardChanges()
+    #expect(!document.hasUnsavedChanges)
+    #expect(document.saveState == .saved)
+    #expect(document.revision == revision + 1)
+    document.flush()
+    #expect(try String(contentsOf: url, encoding: .utf8) == "one")
+
+    (document, url) = try await editedDocument(in: temp, mode: .off)
+    document.preSave = { try? await Task.sleep(for: .milliseconds(50)) }
+    await document.saveNow()
+    #expect(try String(contentsOf: url, encoding: .utf8) == "two")
+  }
+
+  @Test func workspaceHandsItsModeToDocumentsAndListsUnsavedOnes() async throws {
+    let temp = try TempFolder()
+    try temp.file("a.txt", "a")
+    try temp.file("b.txt", "b")
+    let workspace = Workspace(root: temp.url)
+    workspace.autoSave = .off
+    let a = workspace.open(temp.url.appendingPathComponent("a.txt"), preview: false)
+    let b = workspace.open(temp.url.appendingPathComponent("b.txt"), preview: false)
+    await a.load()
+    await b.load()
+    #expect(a.autoSave == .off)
+    a.textProvider = { "edited" }
+    a.markEdited()
+    #expect(workspace.unsavedDocuments.map(\.name) == ["a.txt"])
+    // Switching tabs keeps the edit with saving off.
+    workspace.selectedTabID = a.id
+    workspace.selectedTabID = b.id
+    #expect(a.hasUnsavedChanges)
+    workspace.autoSave = .onFocusChange
+    #expect(b.autoSave == .onFocusChange)
+    workspace.selectedTabID = a.id
+    workspace.selectedTabID = b.id
+    #expect(!a.hasUnsavedChanges)
+    #expect(try String(contentsOf: temp.url.appendingPathComponent("a.txt"), encoding: .utf8) == "edited")
+  }
 }

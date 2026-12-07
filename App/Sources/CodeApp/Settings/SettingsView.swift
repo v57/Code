@@ -162,8 +162,38 @@ private struct EditorSettingsView: View {
 private struct FilesSettingsView: View {
   @AppStorage(EditorSettings.hidesIgnoredFiles) private var hidesIgnoredFiles = true
   @AppStorage(EditorSettings.showExtensions) private var showExtensions = false
+  @AppStorage(EditorSettings.autoSave) private var autoSave = TextDocument.AutoSave.afterDelay.rawValue
+  @AppStorage(EditorSettings.autoSaveDelay) private var autoSaveDelay = 1.0
 
   var body: some View {
+    FormCard(
+      String(localized: "Saving"),
+      footer: String(
+        localized:
+          "\(Keycaps.label("⌘S")) saves the file, \(Keycaps.label("⌥⌘S")) every open file. Run, Build and renaming a file save first. A save when focus or the window changes formats the file as ⌘S does (Formatting); a save after a delay doesn’t.")
+    ) {
+      FormRow(
+        String(localized: "Save automatically"), help: autoSaveHelp, systemImage: "square.and.arrow.down", hue: .blue
+      ) {
+        KitPicker(
+          String(localized: "Save automatically"), selection: $autoSave,
+          options: [
+            (String(localized: "After a Delay"), TextDocument.AutoSave.afterDelay.rawValue),
+            (String(localized: "When Focus Changes"), TextDocument.AutoSave.onFocusChange.rawValue),
+            (String(localized: "When the Window Changes"), TextDocument.AutoSave.onWindowChange.rawValue),
+            (String(localized: "Off"), TextDocument.AutoSave.off.rawValue),
+          ])
+      }
+      if autoSave == TextDocument.AutoSave.afterDelay.rawValue {
+        FormRow("Delay", help: "After typing pauses", systemImage: "timer", hue: .blue) {
+          KitPicker(
+            String(localized: "Delay"), selection: $autoSaveDelay,
+            options: [0.5, 1, 2, 5, 10].map {
+              (Measurement(value: $0, unit: UnitDuration.seconds).formatted(.measurement(width: .abbreviated)), $0)
+            })
+        }
+      }
+    }
     FormCard {
       FormRow("Show file extensions", help: "In the navigator, tabs and path bar", systemImage: "doc.text", hue: .teal) {
         Toggle("Show file extensions", isOn: $showExtensions).kitLabelsHidden()
@@ -184,6 +214,15 @@ private struct FilesSettingsView: View {
         FilesPreview(
           files: [("Sources", true), ("Package.swift", false)] + (hidesIgnoredFiles ? [] : [(".build", true), (".DS_Store", false)]))
       }
+    }
+  }
+
+  private var autoSaveHelp: String {
+    switch TextDocument.AutoSave(rawValue: autoSave) ?? .afterDelay {
+    case .afterDelay: return String(localized: "A moment after typing pauses, and when you leave the file or window")
+    case .onFocusChange: return String(localized: "When you switch to another tab, window or app")
+    case .onWindowChange: return String(localized: "When you switch to another window or app")
+    case .off: return String(localized: "Only with \(Keycaps.label("⌘S")); closing a tab or quitting asks about unsaved changes")
     }
   }
 }

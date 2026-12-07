@@ -39,6 +39,7 @@ struct DetachedEditorWindow: View {
       }
     #endif
     .focusedSceneValue(\.detachedDocument, document)
+    .savesWhenWindowLosesFocus(model?.workspace)
     .onAppear { AppState.shared.registerDetachedWindow(window, for: documentID) }
     .onChange(of: document == nil, initial: true) { _, isGone in
       // Trashed, or its project closed.

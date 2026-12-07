@@ -17,6 +17,8 @@ enum EditorSettings {
   static let trimTrailingWhitespace = "editor.trimTrailingWhitespace"
   static let hidesIgnoredFiles = "files.hidesIgnoredFiles"
   static let showExtensions = "files.showExtensions"
+  static let autoSave = "files.autoSave"  // TextDocument.AutoSave's raw value
+  static let autoSaveDelay = "files.autoSaveDelay"  // seconds
   static let showsMinimap = "editor.showsMinimap"
   static let showsInlineIssues = "editor.showsInlineIssues"
   static let showsIssueMessages = "editor.showsIssueMessages"
@@ -65,6 +67,8 @@ extension EditorSettings {
     settings.actionsEnabled = bool(actionsEnabled)
     settings.languageServersEnabled = bool(languageServersEnabled)
     settings.disabledLanguageServers = ids(from: defaults.string(forKey: disabledLanguageServers) ?? "")
+    settings.autoSave = defaults.string(forKey: autoSave).flatMap(TextDocument.AutoSave.init) ?? .afterDelay
+    settings.autoSaveDelay = defaults.object(forKey: autoSaveDelay) as? Double ?? 1
     settings.formatOnSave = bool(formatOnSave)
     settings.usesBuiltInFormatter = defaults.bool(forKey: usesBuiltInFormatter)
     settings.disabledFormatters = ids(from: defaults.string(forKey: disabledFormatters) ?? "")
@@ -88,6 +92,8 @@ struct ServiceSettingsReader: DynamicProperty {
   @KitStorage(EditorSettings.actionsEnabled) private var actionsEnabled = true
   @KitStorage(EditorSettings.languageServersEnabled) private var languageServersEnabled = true
   @KitStorage(EditorSettings.disabledLanguageServers) private var disabledLanguageServers = ""
+  @KitStorage(EditorSettings.autoSave) private var autoSave = TextDocument.AutoSave.afterDelay.rawValue
+  @KitStorage(EditorSettings.autoSaveDelay) private var autoSaveDelay = 1.0
   @KitStorage(EditorSettings.formatOnSave) private var formatOnSave = true
   @KitStorage(EditorSettings.usesBuiltInFormatter) private var usesBuiltInFormatter = false
   @KitStorage(EditorSettings.disabledFormatters) private var disabledFormatters = ""
@@ -107,6 +113,8 @@ struct ServiceSettingsReader: DynamicProperty {
     settings.actionsEnabled = actionsEnabled
     settings.languageServersEnabled = languageServersEnabled
     settings.disabledLanguageServers = EditorSettings.ids(from: disabledLanguageServers)
+    settings.autoSave = TextDocument.AutoSave(rawValue: autoSave) ?? .afterDelay
+    settings.autoSaveDelay = autoSaveDelay
     settings.formatOnSave = formatOnSave
     settings.usesBuiltInFormatter = usesBuiltInFormatter
     settings.disabledFormatters = EditorSettings.ids(from: disabledFormatters)

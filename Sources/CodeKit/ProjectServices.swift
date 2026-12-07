@@ -21,6 +21,11 @@
     public var actionsEnabled = true
     public var languageServersEnabled = true
     public var disabledLanguageServers: Set<String> = []
+    /// When edits are written without ⌘S.
+    public var autoSave = TextDocument.AutoSave.afterDelay
+    /// Seconds after typing pauses, with `autoSave` after a delay.
+    public var autoSaveDelay = 1.0
+    /// Formats before ⌘S writes, and before a save when the file or window loses focus.
     public var formatOnSave = true
     /// Files no installed formatter applies to go through CodePretty. Off until asked: a save then rewrites files that
     /// used to be left alone.
@@ -211,6 +216,8 @@
     private func key(_ name: String) -> String { "CodeKit.\(name):" + workspace.root.path }
 
     private func applySettings(previous: ServiceSettings?) {
+      workspace.autoSave = settings.autoSave
+      workspace.autoSaveDelay = .milliseconds(Int(max(settings.autoSaveDelay, 0.1) * 1000))
       languageServers.isEnabled = settings.languageServersEnabled
       languageServers.disabledServerIDs = settings.disabledLanguageServers
       formatting.disabledIDs = settings.disabledFormatters

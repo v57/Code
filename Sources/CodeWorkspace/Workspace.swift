@@ -8,8 +8,8 @@ import Observation
 ///
 /// Tabs follow VS Code and Zed: a single click opens a *preview* tab that the
 /// next single click replaces; editing it, double-clicking the file, or
-/// double-clicking the tab keeps it. Documents autosave, so closing a tab never
-/// asks anything.
+/// double-clicking the tab keeps it. Documents save as `autoSave` says; with it off, the app asks before closing a
+/// tab with unsaved changes (`unsavedDocuments`).
 @MainActor @Observable public final class Workspace {
   public let root: URL
   public let tree: FileTree
@@ -18,8 +18,8 @@ import Observation
   public var selectedTabID: TextDocument.ID? {
     didSet {
       guard selectedTabID != oldValue else { return }
-      // Leaving a tab saves it, as switching documents does in Markdown.
-      tabs.first { $0.id == oldValue }?.flush()
+      // Leaving a tab saves it, as switching documents does in Markdown (unless saving waits for the window or ⌘S).
+      tabs.first { $0.id == oldValue }?.autosave(.file)
       saveSession()
       if let document = selectedDocument { noteRecent(document.url) }
       // The document shown before, also when its tab just closed.
@@ -32,6 +32,14 @@ import Observation
   /// Quickly lists them before anything is typed. Kept per project in the defaults.
   public private(set) var recentFiles: [String] = []
   public static let recentFileLimit = 20
+  /// When documents save without ⌘S, for every open document.
+  public var autoSave: TextDocument.AutoSave = .afterDelay {
+    didSet { for document in openDocuments { document.autoSave = autoSave } }
+  }
+  /// How long after typing pauses a document saves, with `autoSave` after a delay.
+  public var autoSaveDelay: Duration = .seconds(1) {
+    didSet { for document in openDocuments { document.saveDelay = autoSaveDelay } }
+  }
   /// The tab a single click replaces; nil when every tab is kept.
   public private(set) var previewTabID: TextDocument.ID?
   /// A transient message for the status bar (a failed file operation).
@@ -228,6 +236,8 @@ import Observation
       return existing
     }
     let document = TextDocument(url: url)
+    document.autoSave = autoSave
+    document.saveDelay = autoSaveDelay
     document.onEdit = { [weak self, weak document] in
       if let self, let document { self.keep(document) }
     }
@@ -342,6 +352,14 @@ import Observation
   public func flushAll() {
     for document in openDocuments { document.flush() }
   }
+
+  /// The window lost the focus, to another window or app: documents save as `autoSave` says.
+  public func windowLostFocus() {
+    for document in openDocuments { document.autosave(.window) }
+  }
+
+  /// The open documents whose edits aren't written yet, tabs first.
+  public var unsavedDocuments: [TextDocument] { openDocuments.filter(\.hasUnsavedChanges) }
 
   /// Save All (⌥⌘S): an explicit save of every open document.
   public func saveAll() {

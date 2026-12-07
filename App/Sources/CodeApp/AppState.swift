@@ -394,6 +394,29 @@ import SwiftUI
     return workspaces.values.first { $0.workspace?.root == folder }
   }
 
+  /// Code went to the background: documents save as Settings say, and every project session is saved.
+  func appLostFocus() {
+    for case let workspace? in workspaces.values.map(\.workspace) {
+      workspace.windowLostFocus()
+      workspace.saveSession()
+    }
+  }
+
+  /// With saving off and edits not written, asks the window holding the first of them about every unsaved file
+  /// before Code quits; `reply` gets whether to quit. False when there's nothing to ask.
+  func askBeforeQuitting(reply: @escaping (Bool) -> Void) -> Bool {
+    // Windows' projects only: a project kept in the background saved its files when its window let it go.
+    let models = workspaces.values.compactMap(\.model).filter {
+      $0.workspace.autoSave == .off && !$0.workspace.unsavedDocuments.isEmpty
+    }
+    guard let first = models.first else { return false }
+    let documents = models.flatMap(\.workspace.unsavedDocuments)
+    first.unsavedQuestion = UnsavedChangesQuestion(
+      documents: documents, isQuitting: true, proceed: { reply(true) }, cancel: { reply(false) })
+    entry(for: first.workspace.root)?.window.bringToFront()
+    return true
+  }
+
   /// Saves every open document and project session (quit, deactivation).
   func flushAll() {
     for case let workspace? in workspaces.values.map(\.workspace) {
