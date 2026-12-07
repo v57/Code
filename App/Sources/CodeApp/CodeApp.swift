@@ -48,12 +48,15 @@ public struct CodeApp: App {
       UpdaterCommands(updater: updater)
     }
 
-    // A document opened in a window of its own (Open in New Window).
+    // A document opened in a window of its own (Open in New Window). This group and the two below take no
+    // commands of their own: a WindowGroup brings SwiftUI's File ▸ Close group, which replaced CodeCommands' Save
+    // group (Save, Close Tab…), so ⌘S beeped and nothing saved or formatted.
     WindowGroup(id: DetachedEditorWindow.id, for: UUID.self) { $documentID in
       if let documentID { DetachedEditorWindow(documentID: documentID).componentKit() }
     }
     .defaultSize(width: 720, height: 560)
     .windowToolbarStyle(.unifiedCompact)
+    .commandsRemoved()
 
     // A project's console in a window of its own (the console's Open in Window).
     WindowGroup(id: PreviewWindow.id, for: URL.self) { $root in
@@ -61,11 +64,13 @@ public struct CodeApp: App {
     }
     .defaultSize(width: 340, height: 720)
     .windowResizability(.contentMinSize)
+    .commandsRemoved()
     WindowGroup(id: ConsoleWindow.id, for: URL.self) { $root in
       if let root { ConsoleWindow(root: root).componentKit() }
     }
     .defaultSize(width: 720, height: 480)
     .windowToolbarStyle(.unifiedCompact)
+    .commandsRemoved()
 
     Settings {
       SettingsView()
