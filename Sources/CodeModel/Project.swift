@@ -186,6 +186,48 @@ public final class Project {
     unit.imports.contains { $0.isTestable && $0.module == moduleName }
   }
 
+  /// The names the module of the file at `path` declares in its other files: top-level types (nominal types,
+  /// aliases; a nested one is only reached through its parent, so its bare name stays another module's, as SwiftUI's
+  /// `Image` beside a project's `Config.Image`) and members at any depth (properties, functions, enum cases, macros).
+  /// An editor colors them as the project's, as Xcode colors what the file's own module declares; the file's own names
+  /// it reads itself. `allMembers`: the members every module of the project declares, which a dot may reach (an
+  /// imported module's enum case); `namesProjectDeclarations` tells. Empty for a file outside the project.
+  public func moduleNames(of path: String) -> (types: Set<String>, members: Set<String>, allMembers: Set<String>) {
+    guard let index = unitByPath[path] else { return ([], [], []) }
+    let module = units[Int(index)].moduleName
+    var types: Set<String> = []
+    var members: Set<String> = []
+    var allMembers: Set<String> = []
+    for (i, unit) in units.prefix(projectUnits).enumerated() where i != Int(index) && !unit.isInterface {
+      let isModule = unit.moduleName == module
+      for decl in unit.decls where !decl.isLocal && decl.nameToken >= 0 {
+        switch decl.kind {
+        case .structure, .classType, .actor, .enumeration, .protocolType, .typeAlias:
+          if isModule, decl.parent < 0 { types.insert(unit.string(Int(decl.nameToken))) }
+        case .function, .variable, .enumCase, .macro:
+          let name = unit.string(Int(decl.nameToken))
+          allMembers.insert(name)
+          if isModule { members.insert(name) }
+        default:
+          break
+        }
+      }
+    }
+    return (types, members, allMembers)
+  }
+
+  /// Whether `answer` names only the project's own declarations (none of an SDK's or a dependency's). An answer by
+  /// name only counts when `byNameEnumCases` and it names only enum cases: for an implicit member (`.small`) whose
+  /// type couldn't be told, which another module's enum would have answered by its type.
+  public func namesProjectDeclarations(_ answer: Answer, byNameEnumCases: Bool = false) -> Bool {
+    guard answer.state != .unknown, !answer.sites.isEmpty else { return false }
+    if answer.byNameOnly, !byNameEnumCases { return false }
+    return answer.sites.allSatisfy { site in
+      guard case .decl(let ref) = site, Int(ref.unit) < projectUnits, !units[Int(ref.unit)].isInterface else { return false }
+      return !answer.byNameOnly || decl(ref).kind == .enumCase
+    }
+  }
+
   /// Takes a file's new text. Returns whether what others see held, so that only its own body answers go.
   @discardableResult
   public func update(path: String, text: String) -> Bool {

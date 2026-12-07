@@ -116,13 +116,26 @@ public struct CodeScanner: Sendable {
     let lines = LineIndex(source)
     var tokens: [CodeToken] = []
     var state = LineState.normal
+    var context = NameContext()
+    var refs: [NameRef] = []
+    var names = NameTable()
+    var changed: Set<String> = []
     for line in 0..<lines.count {
       let range = lines.contentRange(ofLine: line, in: source)
-      let result = scanLine(source.substring(with: range) as NSString, at: range.location, state: state)
-      tokens += result.tokens
+      let content = source.substring(with: range) as NSString
+      let result = scanLine(content, at: range.location, state: state)
       state = result.end
+      guard spec.resolvesSwiftNames else {
+        tokens += result.tokens
+        continue
+      }
+      let named = SwiftNames.scan(
+        line: content, base: range.location, tokens: result.tokens, keywords: spec.keywords, context: &context)
+      tokens += named.tokens
+      refs += named.refs
+      names.count(named.decls, by: 1, changed: &changed)
     }
-    return tokens
+    return spec.resolvesSwiftNames ? SwiftNames.merge(tokens, refs, shift: 0, names: names) : tokens
   }
 
   /// Scans one line (without its line terminator) that starts at UTF-16 offset
@@ -178,12 +191,15 @@ public struct CodeScanner: Sendable {
         return
       }
     case .multilineString(let close, let escape):
-      if let closeIdx = findStringClose(in: text, from: 0, close: close, escape: escape) {
-        run.emit(.string, 0, closeIdx + (close as NSString).length)
+      let interpolates = spec.strings.contains { $0.close == close && $0.escape == escape && $0.interpolates }
+      if let closeIdx = findStringClose(
+        in: text, from: 0, close: close, escape: escape, interpolates: interpolates)
+      {
+        emitString(&run, 0, closeIdx + (close as NSString).length, escape: escape, interpolates: interpolates)
         run.state = .normal
         pos = closeIdx + (close as NSString).length
       } else {
-        run.emit(.string, 0, text.length)
+        emitString(&run, 0, text.length, escape: escape, interpolates: interpolates)
         return
       }
     }
@@ -219,6 +235,14 @@ public struct CodeScanner: Sendable {
       pos = NSMaxRange(m.range)
     }
 
+    scanCode(&run, from: pos)
+  }
+
+  /// Scans code from `start` to the end of `run`'s text: everything but a line's cross-line state and its line-start
+  /// rules, so an interpolation's code (`\(value)`) is scanned by the same rules.
+  private func scanCode(_ run: inout LineRun, from start: Int) {
+    let text = run.text
+    var pos = start
     while pos < text.length {
       // 1. Block comment open (before line comments: Lua --[[ ]])
       if let bc = spec.blockComments.first(where: { prefix(text, $0.open, at: pos) }) {
@@ -270,16 +294,17 @@ public struct CodeScanner: Sendable {
         let openLen = (delim.open as NSString).length
         let closeLen = (delim.close as NSString).length
         if let closeIdx = findStringClose(
-          in: text, from: pos + openLen, close: delim.close, escape: delim.escape)
+          in: text, from: pos + openLen, close: delim.close, escape: delim.escape,
+          interpolates: delim.interpolates)
         {
-          run.emit(.string, pos, closeIdx + closeLen - pos)
+          emitString(&run, pos, closeIdx + closeLen, escape: delim.escape, interpolates: delim.interpolates)
           pos = closeIdx + closeLen
         } else if delim.multiline {
-          run.emit(.string, pos, text.length - pos)
+          emitString(&run, pos, text.length, escape: delim.escape, interpolates: delim.interpolates)
           run.state = .multilineString(close: delim.close, escape: delim.escape)
           return
         } else {
-          run.emit(.string, pos, text.length - pos)
+          emitString(&run, pos, text.length, escape: delim.escape, interpolates: delim.interpolates)
           return
         }
         continue
@@ -350,7 +375,9 @@ public struct CodeScanner: Sendable {
       }
 
       // 9. Declarations: "class Foo" / "func bar" → keyword + declared name.
-      if let d = patterns.declPattern, let m = matchAnchor(text, at: pos, pattern: d) {
+      if let d = patterns.declPattern, let m = matchAnchor(text, at: pos, pattern: d),
+        !spec.keywords.contains(text.substring(with: m.groups[2]))  // `class func`: a modifier, not a class
+      {
         let kwRange = m.groups[1]
         let nameRange = m.groups[2]
         run.emit(.keyword, kwRange.location, kwRange.length)
@@ -468,13 +495,21 @@ public struct CodeScanner: Sendable {
   }
 
   /// Index of the close marker's first character, or nil. `escape` (e.g. "\")
-  /// skips the following character (nil = raw string, no escapes).
+  /// skips the following character (nil = raw string, no escapes). With `interpolates`, an escape followed by "("
+  /// skips its interpolation, strings inside it included.
   private func findStringClose(
-    in text: NSString, from start: Int, close: String, escape: Character?
+    in text: NSString, from start: Int, close: String, escape: Character?, interpolates: Bool = false
   ) -> Int? {
     let esc = escape.map { charUTF16($0) }
     var i = start
     while i < text.length {
+      if interpolates, let e = esc, text.character(at: i) == e, i + 1 < text.length,
+        text.character(at: i + 1) == 0x28
+      {
+        guard let end = interpolationEnd(in: text, from: i + 2, limit: text.length) else { return nil }
+        i = end + 1
+        continue
+      }
       // An escape that is also the closing quote (C#'s @"…": "" is a quote) escapes only when doubled.
       if let e = esc, text.character(at: i) == e,
         !prefix(text, close, at: i) || (i + 1 < text.length && text.character(at: i + 1) == e)
@@ -486,6 +521,61 @@ public struct CodeScanner: Sendable {
       i += 1
     }
     return nil
+  }
+
+  /// The ")" that closes an interpolation whose code starts at `start`, before `limit`; nil while it is unclosed.
+  /// Strings inside it (`\(flag ? "a" : "b")`) are skipped whole.
+  private func interpolationEnd(in text: NSString, from start: Int, limit: Int) -> Int? {
+    var depth = 1
+    var i = start
+    while i < limit {
+      let c = text.character(at: i)
+      if c == 0x22 {  // a string inside the interpolation
+        guard let close = findStringClose(in: text, from: i + 1, close: "\"", escape: "\\", interpolates: true),
+          close < limit
+        else { return nil }
+        i = close + 1
+        continue
+      }
+      if c == 0x28 {
+        depth += 1
+      } else if c == 0x29 {
+        depth -= 1
+        if depth == 0 { return i }
+      }
+      i += 1
+    }
+    return nil
+  }
+
+  /// Emits a string literal (or the part of a multiline one on this line) over the line-local `start..<end`: one
+  /// string token for the whole literal (word motions and double-clicks take it as one), then over each
+  /// interpolation a plain token for its `\(…)`, as Xcode draws the delimiters, and its code's own tokens. Later
+  /// tokens win where they overlap, as links in comments do.
+  private func emitString(
+    _ run: inout LineRun, _ start: Int, _ end: Int, escape: Character?, interpolates: Bool
+  ) {
+    run.emit(.string, start, end - start)
+    guard interpolates, let esc = escape.map({ charUTF16($0) }) else { return }
+    let text = run.text
+    var i = start
+    while i < end {
+      guard text.character(at: i) == esc, i + 1 < end else {
+        i += 1
+        continue
+      }
+      if text.character(at: i + 1) == 0x28, let close = interpolationEnd(in: text, from: i + 2, limit: end) {
+        run.emit(.plainText, i, close + 1 - i)
+        let code = NSRange(location: i + 2, length: close - i - 2)
+        var inner = LineRun(
+          text: text.substring(with: code) as NSString, base: run.base + code.location, state: .normal)
+        scanCode(&inner, from: 0)
+        run.tokens += inner.tokens
+        i = close + 1
+      } else {
+        i += 2
+      }
+    }
   }
 
   /// Emits the comment token over a line-local range (prose for doc comments),

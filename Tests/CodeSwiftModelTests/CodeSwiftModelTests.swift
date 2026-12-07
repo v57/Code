@@ -233,6 +233,27 @@ private func unit(_ text: String) -> CodeSwiftModel.Unit {
     #expect(found.places.isEmpty)
   }
 
+  @Test func projectNamesForTheHighlighter() throws {
+    let package = try Package([
+      "Sources/App/A.swift": "enum Icon { case star }\nextension V { var coins: Int { 0 } }\nstruct V { var size = 0; struct Inner {} }",
+      "Sources/App/B.swift":
+        "func t(v: V) -> (Int, Icon?) {\n  _ = v.@@size + v.@@coins + [1].@@count\n  return (1, .@@star)\n}",
+    ])
+    let project = package.model.project
+    let names = project.moduleNames(of: package.root + "/Sources/App/B.swift")
+    #expect(names.types == ["Icon", "V"])
+    #expect(names.members == ["star", "coins", "size"])
+    func isProject(_ word: String, implicit: Bool = false) -> Bool {
+      let mark = package.marks[word]!
+      let answer = package.model.answer(path: mark.path, line: mark.line, character: mark.character)
+      return project.namesProjectDeclarations(answer, byNameEnumCases: implicit)
+    }
+    #expect(isProject("size"))
+    #expect(isProject("coins"))
+    #expect(!isProject("count"))
+    #expect(isProject("star", implicit: true))
+  }
+
   @Test func aCycleIsUnknownNotAHang() throws {
     let package = try Package(["Sources/App/A.swift": "var a = b\nvar b = a\nfunc t() { a.@@x }"])
     #expect(package.answer("x").state == .unknown)

@@ -96,6 +96,9 @@ print(project.generatedInterface(of: "Darwin") ?? "")  // a Clang module as the 
 - `update(path:text:)`: takes a file's new text; returns whether its shape held, so only its own body answers go.
 - `units` (one `Unit` per file read, the SDK's included), `projectUnits`, `loadedBytes`, `manifestMilliseconds`,
   `root`.
+- `moduleNames(of:)`: the top-level types and the members the file's module declares in its other files, and the
+  members every project module declares; `namesProjectDeclarations(_:byNameEnumCases:)`: whether an answer names
+  only the project's declarations. Code's editor colors names as Xcode does with them.
 
 ### Definitions and references
 

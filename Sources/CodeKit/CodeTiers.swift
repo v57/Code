@@ -3,6 +3,7 @@
   import CodeClangModel
   import CodeDartModel
   import CodeFolders
+  import CodeHighlighting
   import CodeGoModel
   import CodeHaskellModel
   import CodeJavaModel
@@ -122,6 +123,20 @@
       guard let language = Self.language(for: url) else { return (nil, nil) }
       return await model(for: language).symbols(
         path: url.standardizedFileURL.path, text: text, line: line, column: column, countReferences: countReferences)
+    }
+
+    /// The names the file's module declares in its other files, from its language model: what the editor colors as
+    /// the project's. Nil without a model.
+    func moduleNames(url: URL) async -> (types: Set<String>, members: Set<String>, allMembers: Set<String>)? {
+      guard let language = Self.language(for: url) else { return nil }
+      return await model(for: language).moduleNames(path: url.standardizedFileURL.path)
+    }
+
+    /// Which of the members at `queries` (after a dot) the file's language model is sure are the project's: a name
+    /// counts when some place resolves to the project's declarations and none to another module's.
+    func projectMembers(url: URL, text: String, queries: [MemberQuery]) async -> Set<String> {
+      guard let language = Self.language(for: url) else { return [] }
+      return await model(for: language).projectMembers(path: url.standardizedFileURL.path, text: text, queries: queries)
     }
 
     /// Every place the file's language model is sure names the symbol at a position, its declaration included, for
@@ -441,6 +456,37 @@
         queue.async { [self] in
           guard let model = prepare(path: path, text: text) else { return continuation.resume(returning: nil) }
           continuation.resume(returning: model.complete(path: path, line: line, character: column, limit: 300))
+        }
+      }
+    }
+
+    func moduleNames(path: String) async -> (types: Set<String>, members: Set<String>, allMembers: Set<String>)? {
+      await withCheckedContinuation { continuation in
+        queue.async { [self] in
+          guard let model else { return continuation.resume(returning: nil) }
+          continuation.resume(returning: model.project.moduleNames(of: path))
+        }
+      }
+    }
+
+    func projectMembers(path: String, text: String, queries: [MemberQuery]) async -> Set<String> {
+      await withCheckedContinuation { continuation in
+        queue.async { [self] in
+          guard let model = prepare(path: path, text: text) else { return continuation.resume(returning: []) }
+          let lines = text.components(separatedBy: "\n")
+          var project: Set<String> = []
+          var other: Set<String> = []
+          for query in queries where !other.contains(query.name) {
+            let answer = model.answer(path: path, line: query.line, character: query.character)
+            guard answer.state != .unknown else { continue }
+            let implicit = query.line < lines.count && SwiftNames.isImplicitMember(in: lines[query.line] as NSString, at: query.character)
+            if model.project.namesProjectDeclarations(answer, byNameEnumCases: implicit) {
+              project.insert(query.name)
+            } else if !answer.byNameOnly {
+              other.insert(query.name)
+            }
+          }
+          continuation.resume(returning: project.subtracting(other))
         }
       }
     }

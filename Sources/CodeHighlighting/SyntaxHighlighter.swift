@@ -24,6 +24,17 @@ public struct SyntaxHighlighter: Sendable {
   /// doesn't stop at it.
   private var unscannedFrom: Int
   private let scanner: CodeScanner
+  /// Swift's name pass (`LanguageSpec.resolvesSwiftNames`): each line's start context, the names it uses and
+  /// declares, and the table they resolve against. Empty for other languages.
+  private let resolvesNames: Bool
+  private var startContexts: [NameContext] = []
+  private var lineRefs: [[NameRef]] = []
+  private var lineDecls: [[NameDecl]] = []
+  private var names = NameTable()
+  private var changedNames: Set<String> = []
+  /// Lines outside the rescanned ones whose colors changed because a name they use was declared or removed
+  /// elsewhere (or `setProjectNames` changed). An editor re-colors them with `takeStaleLines()` after each edit.
+  public private(set) var staleLines: [Int] = []
 
   /// Scans all of `text`.
   public init(text: NSString, spec: LanguageSpec) {
@@ -38,22 +49,47 @@ public struct SyntaxHighlighter: Sendable {
     lines = LineIndex(text)
     startStates = Array(repeating: .normal, count: lines.count)
     lineTokens = Array(repeating: [], count: lines.count)
+    resolvesNames = spec.resolvesSwiftNames
+    if resolvesNames {
+      startContexts = Array(repeating: NameContext(), count: lines.count)
+      lineRefs = Array(repeating: [], count: lines.count)
+      lineDecls = Array(repeating: [], count: lines.count)
+    }
     let scanned = min(max(1, limit), lines.count)
     unscannedFrom = 0
-    var state = LineState.normal
+    var end = LineEnd(state: .normal, context: NameContext())
     for line in 0..<scanned {
-      startStates[line] = state
-      state = scan(line, in: text)
+      setStart(end, of: line)
+      end = scan(line, in: text)
     }
     if scanned < lines.count {
-      startStates[scanned] = state
+      setStart(end, of: scanned)
       pending = [scanned]
     }
+    changedNames = []
+  }
+
+  /// What a line ends in: the scanner's state and, for Swift, the name pass's context.
+  private struct LineEnd: Equatable {
+    var state: LineState
+    var context: NameContext
+  }
+
+  private func start(of line: Int) -> LineEnd {
+    LineEnd(state: startStates[line], context: resolvesNames ? startContexts[line] : NameContext())
+  }
+
+  private mutating func setStart(_ end: LineEnd, of line: Int) {
+    startStates[line] = end.state
+    if resolvesNames { startContexts[line] = end.context }
   }
 
   /// Tokens of `line`, with document offsets.
   public func tokens(ofLine line: Int) -> [CodeToken] {
     let start = lines.starts[line]
+    if resolvesNames, !lineRefs[line].isEmpty {
+      return SwiftNames.merge(lineTokens[line], lineRefs[line], shift: start, names: names)
+    }
     return lineTokens[line].map {
       CodeToken(range: NSRange(location: start + $0.range.location, length: $0.range.length), kind: $0.kind)
     }
@@ -64,6 +100,61 @@ public struct SyntaxHighlighter: Sendable {
 
   public func startState(ofLine line: Int) -> LineState { startStates[line] }
 
+  /// The names the file's module declares in its other files: `ItemView` is a project type, a bare `render()` a
+  /// project member. The lines whose colors change go to `staleLines`.
+  public mutating func setProjectNames(_ project: ProjectNames) {
+    guard resolvesNames, project != names.project else { return }
+    changedNames.formUnion(project.types.symmetricDifference(names.project.types))
+    changedNames.formUnion(project.members.symmetricDifference(names.project.members))
+    names.project = project
+    collectStaleLines(except: 0..<0)
+  }
+
+  /// Where a member the project declares elsewhere follows a dot (`.stormbucks`): the model tells whether each is the
+  /// project's (`setConfirmedMembers`), since a name alone says too little (SwiftUI's `.offset(x:)` beside a project's
+  /// `offset` property). At most `perName` places for each name, `limit` in all.
+  public func memberQueries(perName: Int = 4, limit: Int = 400) -> [MemberQuery] {
+    guard resolvesNames, !names.project.allMembers.isEmpty else { return [] }
+    var queries: [MemberQuery] = []
+    var counts: [String: Int] = [:]
+    for line in 0..<lines.count {
+      for ref in lineRefs[line] where ref.use == .member && names.memberCounts[ref.name] == nil {
+        // A label carries its callee's name; only the name itself is asked about.
+        guard ref.range.length == ref.name.utf16.count, names.project.allMembers.contains(ref.name) else { continue }
+        let count = counts[ref.name, default: 0]
+        guard count < perName else { continue }
+        counts[ref.name] = count + 1
+        queries.append(MemberQuery(line: line, character: ref.range.location, name: ref.name))
+        if queries.count >= limit { return queries }
+      }
+    }
+    return queries
+  }
+
+  /// The project members the model found after a dot in this file (`memberQueries()`), colored as the project's
+  /// there. The lines whose colors change go to `staleLines`.
+  public mutating func setConfirmedMembers(_ confirmed: Set<String>) {
+    guard resolvesNames, confirmed != names.confirmed else { return }
+    changedNames.formUnion(confirmed.symmetricDifference(names.confirmed))
+    names.confirmed = confirmed
+    collectStaleLines(except: 0..<0)
+  }
+
+  /// The lines to re-color besides the rescanned ones (`staleLines`), emptying the list.
+  public mutating func takeStaleLines() -> [Int] {
+    defer { staleLines = [] }
+    return staleLines
+  }
+
+  private mutating func collectStaleLines(except rescanned: Range<Int>) {
+    guard !changedNames.isEmpty else { return }
+    var stale = Set(staleLines)
+    for line in 0..<lines.count where !rescanned.contains(line) && !stale.contains(line) {
+      if lineRefs[line].contains(where: { changedNames.contains($0.name) }) { stale.insert(line) }
+    }
+    staleLines = stale.sorted()
+    changedNames = []
+  }
   /// Updates the highlighting after the characters in `range` (old
   /// coordinates) were replaced with `replacementLength` characters; `text`
   /// is the new text. Rescans at most `budget` lines past the edited ones.
@@ -78,13 +169,29 @@ public struct SyntaxHighlighter: Sendable {
     let oldChangedEnd = changed.upperBound - lineDelta
     // The changed lines get placeholders; their first line keeps its start
     // state (nothing before it changed).
-    let firstState = startStates[changed.lowerBound]
+    let first = start(of: changed.lowerBound)
     startStates.replaceSubrange(
       changed.lowerBound..<oldChangedEnd, with: Array(repeating: .normal, count: changed.count))
-    startStates[changed.lowerBound] = firstState
     lineTokens.replaceSubrange(
       changed.lowerBound..<oldChangedEnd, with: Array(repeating: [], count: changed.count))
+    if resolvesNames {
+      for line in changed.lowerBound..<oldChangedEnd {
+        names.count(lineDecls[line], by: -1, changed: &changedNames)
+      }
+      startContexts.replaceSubrange(
+        changed.lowerBound..<oldChangedEnd, with: Array(repeating: NameContext(), count: changed.count))
+      lineRefs.replaceSubrange(
+        changed.lowerBound..<oldChangedEnd, with: Array(repeating: [], count: changed.count))
+      lineDecls.replaceSubrange(
+        changed.lowerBound..<oldChangedEnd, with: Array(repeating: [], count: changed.count))
+    }
+    setStart(first, of: changed.lowerBound)
     pending = pending.compactMap { line in
+      if line < changed.lowerBound { return line }
+      if line >= oldChangedEnd { return line + lineDelta }
+      return nil
+    }
+    staleLines = staleLines.compactMap { line in
       if line < changed.lowerBound { return line }
       if line >= oldChangedEnd { return line + lineDelta }
       return nil
@@ -94,14 +201,18 @@ public struct SyntaxHighlighter: Sendable {
     } else if unscannedFrom > changed.lowerBound {
       unscannedFrom = changed.lowerBound
     }
-    return rescan(from: changed.lowerBound, through: changed.upperBound - 1, in: text, budget: budget)
+    let rescanned = rescan(from: changed.lowerBound, through: changed.upperBound - 1, in: text, budget: budget)
+    collectStaleLines(except: rescanned)
+    return rescanned
   }
 
   /// Rescans from the first pending line, at most `budget` lines. Returns the
   /// rescanned lines, or nil when nothing was pending.
   public mutating func continuePending(in text: NSString, budget: Int = .max) -> Range<Int>? {
     guard let first = pending.min() else { return nil }
-    return rescan(from: first, through: first, in: text, budget: budget)
+    let rescanned = rescan(from: first, through: first, in: text, budget: budget)
+    collectStaleLines(except: rescanned)
+    return rescanned
   }
 
   /// Rescans `first...last`, then on until a line ends in the state the next
@@ -117,15 +228,15 @@ public struct SyntaxHighlighter: Sendable {
       let next = line + 1
       if next >= lines.count { break }
       if next > last {
-        if startStates[next] == end && !pending.contains(next) && next < unscannedFrom { break }
+        if start(of: next) == end && !pending.contains(next) && next < unscannedFrom { break }
         if scannedPastLast >= budget {
-          startStates[next] = end
+          setStart(end, of: next)
           if !pending.contains(next) { pending.append(next) }
           break
         }
         scannedPastLast += 1
       }
-      startStates[next] = end
+      setStart(end, of: next)
       line = next
     }
     return first..<(line + 1)
@@ -133,13 +244,26 @@ public struct SyntaxHighlighter: Sendable {
 
   /// Scans `line` from its stored start state; stores its tokens and returns
   /// its end state.
-  private mutating func scan(_ line: Int, in text: NSString) -> LineState {
+  private mutating func scan(_ line: Int, in text: NSString) -> LineEnd {
     let range = lines.contentRange(ofLine: line, in: text)
-    let result = scanner.scanLine(
-      text.substring(with: range) as NSString, at: 0, state: startStates[line])
-    lineTokens[line] = result.tokens
+    let content = text.substring(with: range) as NSString
+    let result = scanner.scanLine(content, at: 0, state: startStates[line])
     // Only in order: a line scanned past a stretch never scanned (an edit there) leaves the stretch unscanned.
     if line == unscannedFrom { unscannedFrom += 1 }
-    return result.end
+    guard resolvesNames else {
+      lineTokens[line] = result.tokens
+      return LineEnd(state: result.end, context: NameContext())
+    }
+    var context = startContexts[line]
+    let named = SwiftNames.scan(
+      line: content, base: 0, tokens: result.tokens, keywords: spec.keywords, context: &context)
+    lineTokens[line] = named.tokens
+    lineRefs[line] = named.refs
+    if named.decls != lineDecls[line] {
+      names.count(lineDecls[line], by: -1, changed: &changedNames)
+      names.count(named.decls, by: 1, changed: &changedNames)
+      lineDecls[line] = named.decls
+    }
+    return LineEnd(state: result.end, context: context)
   }
 }

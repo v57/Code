@@ -43,6 +43,11 @@ public struct LanguageSpec: Sendable {
 
   /// Capitalized identifiers are type references (Swift/Java/C#/Kotlin/...).
   public var capitalizedIsType = false
+  /// Names are colored as Xcode colors Swift: a pass over each line's code that follows scopes (types, function
+  /// bodies, closures), so a property's name is a declaration and a local's is plain, and resolves the names a line
+  /// uses against what the file (and `SyntaxHighlighter.setProjectNames`) declares: project types and members, or
+  /// other ones. See `SwiftNames`.
+  public var resolvesSwiftNames = false
   /// `$name` / `${name}` are variables (Shell/PHP/Perl/Ruby/PowerShell).
   public var shellVars = false
   /// `.name` accesses are otherMembers. Off for C/C++ where header names
@@ -77,7 +82,8 @@ public struct LanguageSpec: Sendable {
     keywordsCaseInsensitive: Bool = false, declKeywords: [String: SyntaxKind] = [:],
     hashDirectives: Bool = false, hashDirectivesAnchored: Bool = true, atWords: Bool = false,
     rustAttributes: Bool = false, capitalizedIsType: Bool = false, shellVars: Bool = false,
-    memberAccess: Bool = true, headerStrings: Bool = false, identifierPattern: String? = nil,
+    memberAccess: Bool = true, headerStrings: Bool = false, resolvesSwiftNames: Bool = false,
+    identifierPattern: String? = nil,
     lineCommentsAtLineStartOnly: Bool = false, highlightsNumbers: Bool = true, lineRules: [SyntaxRule] = [],
     inlineRules: [SyntaxRule] = []
   ) {
@@ -99,6 +105,7 @@ public struct LanguageSpec: Sendable {
     self.shellVars = shellVars
     self.memberAccess = memberAccess
     self.headerStrings = headerStrings
+    self.resolvesSwiftNames = resolvesSwiftNames
     self.identifierPattern = identifierPattern
     self.lineCommentsAtLineStartOnly = lineCommentsAtLineStartOnly
     self.highlightsNumbers = highlightsNumbers
@@ -115,14 +122,19 @@ public struct StringDelim: Sendable {
   public let close: String
   public let escape: Character?
   public let multiline: Bool  // may span lines (Swift """...""", JS `...`, Go `...`)
+  /// The escape character followed by "(" opens an interpolation (Swift's `\(value)`), whose code is scanned as
+  /// code up to the matching ")"; the two delimiters stay plain, as Xcode draws them.
+  public let interpolates: Bool
 
   public init(
-    open: String, close: String? = nil, escape: Character? = "\\", multiline: Bool = false
+    open: String, close: String? = nil, escape: Character? = "\\", multiline: Bool = false,
+    interpolates: Bool = false
   ) {
     self.open = open
     self.close = close ?? open
     self.escape = escape
     self.multiline = multiline
+    self.interpolates = interpolates
   }
 }
 

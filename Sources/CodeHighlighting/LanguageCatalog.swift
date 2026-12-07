@@ -283,8 +283,8 @@ public enum LanguageCatalog {
     nestedBlockComments: true,
     strings: [
       StringDelim(open: "#\"\"\"", close: "\"\"\"#", escape: nil, multiline: true),
-      StringDelim(open: "\"\"\"", multiline: true),
-      StringDelim(open: "#\"", close: "\"#", escape: nil), StringDelim(open: "\""),
+      StringDelim(open: "\"\"\"", multiline: true, interpolates: true),
+      StringDelim(open: "#\"", close: "\"#", escape: nil), StringDelim(open: "\"", interpolates: true),
     ],
     keywords: [
       "associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import",
@@ -302,8 +302,9 @@ public enum LanguageCatalog {
       "class": .typeDeclaration, "struct": .typeDeclaration, "enum": .typeDeclaration,
       "protocol": .typeDeclaration, "actor": .typeDeclaration, "extension": .typeDeclaration,
       "typealias": .typeDeclaration, "func": .memberDeclaration, "init": .memberDeclaration,
-      "subscript": .memberDeclaration,
-    ], hashDirectives: true, hashDirectivesAnchored: false, atWords: true, capitalizedIsType: true)
+      "subscript": .memberDeclaration, "associatedtype": .typeDeclaration,
+    ], hashDirectives: true, hashDirectivesAnchored: false, atWords: true, capitalizedIsType: true,
+    resolvesSwiftNames: true)
 
   // MARK: - Objective-C
 

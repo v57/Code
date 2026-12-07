@@ -9,7 +9,9 @@ syntax categories, keeps an incremental highlighter for an editor buffer, matche
 with color schemes and editor themes.
 
 CodeHighlighting is not a parser. Tokens come from comment, string and keyword rules, so a type name is "a
-capitalized identifier", not a resolved type. For declarations and definitions, see [CodeScan](CodeScan.md) and
+capitalized identifier", not a resolved type. Swift also gets a name pass (`SwiftNames`) that follows scopes to color
+names as Xcode does: declarations, locals, the file's own and the project's names, argument labels and the code
+inside string interpolations. For declarations and definitions, see [CodeScan](CodeScan.md) and
 [CodeSwiftModel](CodeSwiftModel.md). It has no dependencies and no UI; for an editor view, see
 [CodeEditor](CodeEditor.md).
 
@@ -78,7 +80,9 @@ let sql = CodeHighlighter.spec(forLanguage: "sql")?.keywords
 - `CodeToken`: a `range` and a `kind`.
 - `SyntaxKind`: Xcode's theme categories (`plainText`, `comment`, `prose`, `keyword`, `string`, `number`, `link`,
   `preprocessor`, `attribute`, `typeDeclaration`, `memberDeclaration`, `projectType`, `projectMember`, `otherType`,
-  `otherMember`). The scanner never emits the `project…` kinds; they need project knowledge.
+  `otherMember`). For most languages the scanner never emits the `project…` kinds; they need project knowledge.
+  Swift's name pass emits them for the names the file declares (`self.state`, `ItemView`) and, in an editor buffer,
+  the ones `SyntaxHighlighter.setProjectNames` adds.
 
 ```swift
 if let swift = CodeHighlighter.spec(forLanguage: "swift") {
@@ -95,6 +99,13 @@ if let swift = CodeHighlighter.spec(forLanguage: "swift") {
   one starts in the state it had. Returns the rescanned lines. With a `budget`, it stops early and leaves the rest in
   `pending`; `continuePending(in:budget:)` picks it up later.
 - `tokens(ofLine:)`, `allTokens`, `startState(ofLine:)`, `lines` (a `LineIndex`), `spec`.
+- Swift only: `setProjectNames(_:)` (`ProjectNames`: the top-level types and the members the file's module declares
+  in its other files, and `allMembers`, what any of the project's modules declares). An unqualified name among them is
+  the project's. After a dot a name alone says too little (a project's `offset` property beside SwiftUI's
+  `.offset(x:)`): `memberQueries()` lists where such a member follows a dot (`MemberQuery`), a language model tells
+  which are the project's, and `setConfirmedMembers(_:)` colors those. A declaration added or removed recolors the
+  lines that use the name: after `edit`, `continuePending`, or either setter, `takeStaleLines()` lists the lines to
+  re-color besides the rescanned ones.
 - `LineIndex`: line starts of a text, with `count`, `line(containing:)`, `range(ofLine:)`,
   `contentRange(ofLine:in:)` and `apply(edit:replacementLength:in:)`.
 

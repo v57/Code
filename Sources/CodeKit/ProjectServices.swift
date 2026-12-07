@@ -8,6 +8,7 @@
   import CodeActions
   import CodeEditor
   import CodeFolders
+  import CodeHighlighting
   import CodeFormatting
   import CodeLSP
   import CodePretty
@@ -184,7 +185,11 @@
         self?.selectionChanged(from: previous)
       }
       workspace.onFilesChange = { [weak self] urls, structural in
-        self?.tiers.filesChanged(urls, structural: structural)
+        guard let self else { return }
+        tiers.filesChanged(urls, structural: structural)
+        for (url, view) in shown {
+          if let textView = view.textView, settings.usesModel(for: url) { updateProjectNames(url, textView: textView) }
+        }
       }
       actions.willPerform = { [weak workspace] in workspace?.flushAll() }
       actions.stepsOverride = { [weak self] kind, scheme, destination in
@@ -253,9 +258,25 @@
     func documentShown(_ document: TextDocument, textView: any CodeTextEditing) {
       shown[document.url.standardizedFileURL] = WeakTextView(textView: textView)
       // The project loads while the file is read, not on the first ⌘-click.
-      if settings.usesModel(for: document.url) { tiers.prepareModel(for: document.url) }
+      if settings.usesModel(for: document.url) {
+        tiers.prepareModel(for: document.url)
+        updateProjectNames(document.url, textView: textView)
+      }
       guard isReady else { return }
       languageServers.didOpen(document.url, text: textView.string)
+    }
+
+    /// Gives the editor the names the file's module declares in its other files, which it colors as the project's (as
+    /// Xcode does), once the model has read the project.
+    private func updateProjectNames(_ url: URL, textView: any CodeTextEditing) {
+      let tiers = tiers
+      Task { [weak textView] in
+        guard let names = await tiers.moduleNames(url: url) else { return }
+        textView?.setProjectNames(types: names.types, members: names.members, allMembers: names.allMembers) {
+          text, queries in
+          await tiers.projectMembers(url: url, text: text, queries: queries)
+        }
+      }
     }
 
     func documentEdited(_ document: TextDocument, edit: TextEdit, textView: any CodeTextEditing) {

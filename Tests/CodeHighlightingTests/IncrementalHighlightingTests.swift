@@ -17,7 +17,30 @@ private struct SeededGenerator: RandomNumberGenerator {
 private let snippets = [
   "/*", "*/", "\"\"\"", "\"", "\n", "\r\n", "\r", "// note", "let x = 1", "func f() {", "}",
   "/// doc", "#if DEBUG", "'a'", "https://example.com", "  ", "é😀", "",
+  "struct T {", "var y = 2", " y ", "self.y", "f(y: x)", "{ a in", "\\(y)",
 ]
+
+/// Snippets for `namesSample`: Swift's scopes, declarations, uses and labels, without the comments and strings that
+/// would soon swallow the rest of the text.
+private let nameSnippets = [
+  "\n", "{", "}", "(", ")", "struct T {", "var y = 2", " y ", "self.y", "f(y: x)", "@State ", "{ a in",
+  "if let x = y {", "var count = 1", "func title() {}", "count", "title", "Card", "let ", " in ", "case ", "for ",
+  "func f(a b: Int) {", "", "  ",
+]
+
+/// A sample whose names are declared on one line and used on others.
+private let namesSample = """
+  struct Card: View {
+    var title = ""
+    var count = 0
+    var body: some View { Text("\\(title) \\(count)") }
+    func bump() { count += 1; render(title: title) }
+    func render(title: String) {}
+  }
+  let card = Card()
+  enum Kind { case small, large }
+
+  """
 
 private let sample = """
   import Foundation
@@ -32,7 +55,9 @@ private let sample = """
 
   """
 
-private func randomEdit(_ text: NSString, _ rng: inout SeededGenerator) -> (NSRange, String) {
+private func randomEdit(_ text: NSString, _ rng: inout SeededGenerator, snippets: [String] = snippets)
+  -> (NSRange, String)
+{
   let location = Int.random(in: 0...text.length, using: &rng)
   var length = Int.random(in: 0...min(6, text.length - location), using: &rng)
   // Never split a surrogate pair: edits come from a text view, which doesn't.
@@ -41,6 +66,14 @@ private func randomEdit(_ text: NSString, _ rng: inout SeededGenerator) -> (NSRa
   length = range.length
   let insert = snippets.randomElement(using: &rng)!
   return (NSRange(location: range.location, length: length), insert)
+}
+
+/// A line's tokens with ranges from the line's start.
+private func relativeTokens(_ highlighter: SyntaxHighlighter, _ line: Int) -> [CodeToken] {
+  let start = highlighter.lines.starts[line]
+  return highlighter.tokens(ofLine: line).map {
+    CodeToken(range: NSRange(location: $0.range.location - start, length: $0.range.length), kind: $0.kind)
+  }
 }
 
 @Suite struct IncrementalHighlightingTests {
@@ -68,22 +101,40 @@ private func randomEdit(_ text: NSString, _ rng: inout SeededGenerator) -> (NSRa
     #expect(index.contentRange(ofLine: 4, in: text) == NSRange(location: 12, length: 0))
   }
 
-  @Test(arguments: [nil, 1, 3] as [Int?])
-  func incrementalMatchesFullScan(budget: Int?) {
+  @Test(arguments: [nil, 1, 3] as [Int?], [false, true])
+  func incrementalMatchesFullScan(budget: Int?, names: Bool) {
     var rng = SeededGenerator(state: UInt64(budget ?? 99))
-    let text = NSMutableString(string: sample)
+    let text = NSMutableString(string: names ? namesSample : sample)
     let spec = CodeHighlighter.spec(forLanguage: "swift")!
     var highlighter = SyntaxHighlighter(text: text, spec: spec)
     for _ in 0..<1500 {
-      let (range, insert) = randomEdit(text, &rng)
+      let (range, insert) = randomEdit(text, &rng, snippets: names ? nameSnippets : snippets)
+      // What an editor shows: each line's tokens, from its start, re-read only for the lines the highlighter says
+      // changed (rescanned or stale). Lines before the edit keep their numbers, lines after it move by the delta.
+      let before = (0..<highlighter.lines.count).map { relativeTokens(highlighter, $0) }
+      let firstEdited = highlighter.lines.line(containing: range.location)
+      let lastEdited = highlighter.lines.line(containing: NSMaxRange(range))
       text.replaceCharacters(in: range, with: insert)
-      highlighter.edit(
-        range: range, replacementLength: (insert as NSString).length, in: text,
-        budget: budget ?? .max)
-      while highlighter.continuePending(in: text, budget: budget ?? .max) != nil {}
+      var changed = Set(
+        highlighter.edit(
+          range: range, replacementLength: (insert as NSString).length, in: text,
+          budget: budget ?? .max))
+      changed.formUnion(highlighter.takeStaleLines())
+      while let more = highlighter.continuePending(in: text, budget: budget ?? .max) {
+        changed.formUnion(more)
+        changed.formUnion(highlighter.takeStaleLines())
+      }
+      let delta = highlighter.lines.count - before.count
+      let shown = (0..<highlighter.lines.count).map { line -> [CodeToken] in
+        if changed.contains(line) || (line >= firstEdited && line <= lastEdited + delta) {
+          return relativeTokens(highlighter, line)
+        }
+        return before[line < firstEdited ? line : line - delta]
+      }
       let fresh = SyntaxHighlighter(text: text, spec: spec)
       let same =
         highlighter.allTokens == fresh.allTokens
+        && shown == (0..<fresh.lines.count).map { relativeTokens(fresh, $0) }
         && (0..<fresh.lines.count).allSatisfy {
           highlighter.startState(ofLine: $0) == fresh.startState(ofLine: $0)
         }

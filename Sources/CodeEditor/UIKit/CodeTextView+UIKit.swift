@@ -228,6 +228,7 @@
         let lines = highlighter!.edit(
           range: oldRange, replacementLength: editedRange.length, in: text, budget: Self.rescanBudget)
         markDirty(lines: lines)
+        markStaleLines()
         if highlighter?.pending.isEmpty == false { scheduleContinue() }
       }
       scheduleFlush()
@@ -279,11 +280,19 @@
             let lines = self.highlighter?.continuePending(in: text, budget: 50)
           {
             self.markDirty(lines: lines)
+            self.markStaleLines()
           }
           self.flushDirty()
         }
         self?.continueTask = nil
       }
+    }
+
+    /// Marks the lines the highlighter re-colored without rescanning them (a name they use was declared or removed on
+    /// another line).
+    private func markStaleLines() {
+      guard let stale = highlighter?.takeStaleLines() else { return }
+      for line in stale where line < lineIndex.count { markDirty(lines: line..<(line + 1)) }
     }
 
     private func markDirty(lines: Range<Int>) {
