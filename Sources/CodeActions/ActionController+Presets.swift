@@ -218,11 +218,14 @@ extension ActionController {
 
   /// Runs a preset with its own choices, leaving the toolbar's as they are. `tag` (the preset's id) is the action's
   /// `runningTag`. A choice that is gone ends it at once, saying why in the log.
-  public func perform(preset: RunPreset, tag: String? = nil) {
+  /// `environment` adds variables for its commands, as `perform(_:environment:)`'s does.
+  public func perform(preset: RunPreset, tag: String? = nil, environment: [String: String] = [:]) {
     Task {
       do {
         let resolved = try await resolve(preset)
-        perform(preset.action, scheme: resolved.scheme, destination: resolved.destination, source: resolved.source, tag: tag)
+        perform(
+          preset.action, scheme: resolved.scheme, destination: resolved.destination, environment: environment,
+          source: resolved.source, tag: tag)
       } catch {
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         failToStart(preset.action, scheme: preset.scheme, message: "\(preset.name): \(message)", tag: tag)

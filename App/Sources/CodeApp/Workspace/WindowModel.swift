@@ -254,11 +254,14 @@ import SwiftUI
       preview.isMinimized = true
       withKitAnimation { preview.setVisible(true) }
     }
-    // The preview shows the simulator itself, so Run leaves Simulator.app closed.
-    if preview.isVisible, case .simulator = PreviewTarget.current(services.actions) {
-      environment[ActionPlanner.simulatorShownInAppVariable] = "1"
-    }
+    environment.merge(previewEnvironment) { _, new in new }
     services.actions.perform(kind, environment: environment)
+  }
+
+  /// The preview shows the simulator itself, so Run leaves Simulator.app closed (the toolbar's Run and the presets').
+  private var previewEnvironment: [String: String] {
+    guard preview.isVisible, case .simulator = PreviewTarget.current(services.actions) else { return [:] }
+    return [ActionPlanner.simulatorShownInAppVariable: "1"]
   }
 
   /// A project loaded for a quick action stays up (in the background) once it starts one.
@@ -276,14 +279,14 @@ import SwiftUI
   func runPreset(at index: Int) {
     let items = presets.items
     guard services.settings.actionsEnabled, items.indices.contains(index) else { return }
-    presets.run(items[index])
+    presets.run(items[index], environment: previewEnvironment)
   }
 
-  /// Runs a preset with its own choices (the Projects list's menu).
+  /// Runs a preset with its own choices (the preset bar and the Projects list’s menu).
   func run(_ item: RunPresets.Item) {
     guard services.settings.actionsEnabled else { return }
     keepInBackgroundIfWindowless()
-    presets.run(item)
+    presets.run(item, environment: previewEnvironment)
   }
 
   /// Starts the Upload the sheet asked about.

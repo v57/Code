@@ -256,8 +256,8 @@ import VaultKit
   // MARK: - Running
 
   /// Runs a preset with its own choices; the toolbar stays as it is.
-  func run(_ item: Item) {
-    actions.perform(preset: item.preset, tag: item.id)
+  func run(_ item: Item, environment: [String: String] = [:]) {
+    actions.perform(preset: item.preset, tag: item.id, environment: environment)
   }
 
   func isRunning(_ item: Item) -> Bool {

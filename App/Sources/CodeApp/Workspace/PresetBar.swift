@@ -78,7 +78,7 @@ struct PresetBar: View {
           .kitHelp("\(hidden.count) More Presets")
           .kitMenu(isPresented: $showsMore) {
             ForEach(Array(hidden.enumerated()), id: \.element.id) { offset, item in
-              Button(item.preset.name, systemImage: RunPresetCard.symbol(item.preset.action)) { model.presets.run(item) }
+              Button(item.preset.name, systemImage: RunPresetCard.symbol(item.preset.action)) { model.run(item) }
                 .kitMenuHint(Self.shortcut(shown + offset + 1))
                 .kitMenuPreview(sentence(item))
             }
@@ -141,7 +141,7 @@ struct PresetBar: View {
       if KitDesktop.modifierKeys.contains(.option) {
         Task { await actions.useInToolbar(item.preset) }
       } else {
-        presets.run(item)
+        model.run(item)
       }
     } label: {
       RunPresetCard(item.preset, inVault: item.isInVault, status: status, isAvailable: state == .ready)
@@ -182,7 +182,7 @@ struct PresetBar: View {
   @ViewBuilder private func menu(_ item: RunPresets.Item) -> some View {
     let presets = model.presets
     let preset = item.preset
-    Button("Run", systemImage: "play") { presets.run(item) }
+    Button("Run", systemImage: "play") { model.run(item) }
       .kitMenuPreview(
         presets.state(of: item).reason
           ?? "\(preset.action.title)s with its own choices, \(preset.parts). The toolbar stays as it is.")
