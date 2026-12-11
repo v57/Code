@@ -56,6 +56,25 @@ public final class SimulatorNSView: NSView {
     surfaceChanged()
   }
 
+  /// Looks at the surface again 30 times a second while the device sends no frame callbacks (Xcode 27.2's
+  /// simulators register them and never call): its pixels change in place, and the picture would stay as it was.
+  private var refresh: Timer?
+
+  override public func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    refresh?.invalidate()
+    refresh = nil
+    guard window != nil else { return }
+    let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, let screen = self.screen, screen.state == .live, screen.framesPerSecond == 0 else { return }
+        self.frameDrawn()
+      }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    refresh = timer
+  }
+
   func detach() {
     screen?.onFrame = nil
     screen?.onSurface = nil
