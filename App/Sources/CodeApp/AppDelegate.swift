@@ -5,6 +5,16 @@ import AppKit
 /// projects. Folders and files opened from Finder or the Dock arrive through
 /// `onOpenURL` in `WorkspaceWindow`.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    #if DEBUG
+      // A screenshot demo launched with `-AppleInterfaceStyle Dark` is dark whatever the system's appearance is
+      // (the argument alone no longer changes an app's appearance), so recordings look the same at any time of day.
+      if ScreenshotDemo.isOn, UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+      }
+    #endif
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     // Earlier versions saved the open projects here to reopen them.
     UserDefaults.standard.removeObject(forKey: "openProjects")
