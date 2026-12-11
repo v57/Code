@@ -196,6 +196,13 @@ public enum DestinationProvider {
       let result: Result
     }
     guard let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return [] }
+    #if DEBUG
+      // Debug `--screenshot-demo` (screenshots, the showcase video): a device by its model, never the name its owner
+      // gave it.
+      let byModel = CommandLine.arguments.contains("--screenshot-demo")
+    #else
+      let byModel = false
+    #endif
     return payload.result.devices.compactMap { device in
       let hardware = device.hardwareProperties
       guard hardware?.reality == nil || hardware?.reality == "physical", hardware?.platform == "iOS",
@@ -205,7 +212,7 @@ public enum DestinationProvider {
       let version = device.deviceProperties?.osVersionNumber.map { "iOS " + $0 }
       return RunDestination(
         id: hardware?.udid ?? device.identifier,
-        name: device.deviceProperties?.name ?? hardware?.marketingName ?? "iPhone",
+        name: (byModel ? nil : device.deviceProperties?.name) ?? hardware?.marketingName ?? "iPhone",
         kind: .iOSDevice, detail: available ? version : "Unavailable", isAvailable: available,
         model: hardware?.marketingName)
     }
