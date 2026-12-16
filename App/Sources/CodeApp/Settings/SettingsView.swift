@@ -189,7 +189,11 @@ private struct FilesSettingsView: View {
           KitPicker(
             String(localized: "Delay"), selection: $autoSaveDelay,
             options: [0.5, 1, 2, 5, 10].map {
-              (Measurement(value: $0, unit: UnitDuration.seconds).formatted(.measurement(width: .abbreviated)), $0)
+              // `Measurement.formatted` is missing on Linux and Windows.
+              (
+                Duration.seconds($0).formatted(
+                  .units(allowed: [.seconds], width: .abbreviated, fractionalPart: .show(length: $0 < 1 ? 1 : 0))), $0
+              )
             })
         }
       }
