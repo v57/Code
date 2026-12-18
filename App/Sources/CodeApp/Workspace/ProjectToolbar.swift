@@ -598,9 +598,10 @@ private struct SchemeMenu: View {
   }
 }
 
-/// Where to run: this computer, other machines and containers as rows; iPhones and iPads as tiles, three across,
-/// under a heading per family that says the iOS version they share (a tile says only what differs: its chip, another
-/// runtime, Booted); Android's as rows. Over 10 destinations a filter heads it.
+/// Where to run: other machines and containers as rows; iPhones and iPads as tiles, three across, under a heading per
+/// family that says the iOS version they share (a tile says only what differs: its chip, another runtime, Booted);
+/// Android's as rows. This computer is a tile among tiles (a lone row above them reads as their heading), else a row.
+/// Over 10 destinations a filter heads it.
 private struct DestinationMenu: View {
   let actions: ActionController
 
@@ -639,7 +640,10 @@ private struct DestinationMenu: View {
       KitMenuSection(actions.isLoadingDestinations ? "Loading…" : "No Destinations") {}
     }
     Divider()
+    // The menu stays open to show what it finds; the devices listed before stay until then.
     Button("Refresh Devices") { actions.refreshDestinations() }
+      .kitMenuKeepsOpen()
+      .kitMenuHint(actions.isLoadingDestinations ? "Refreshing…" : nil)
       .kitMenuPreview("Lists the simulators, connected devices and machines again.")
   }
 
@@ -655,26 +659,31 @@ private struct DestinationMenu: View {
 
   private func tiles(_ group: Family, selected: String?) -> some View {
     let shared = Self.mostCommon(group.destinations.compactMap(Self.version))
-    return KitMenuSection(group.title ?? "", value: shared) {
-      KitMenuGrid {
-        ForEach(group.destinations) { destination in
-          let version = Self.version(destination)
-          let name = Self.tileName(destination.name, family: group.prefix)
-          let detail = [
-            name.chip,
-            version != shared ? version?.replacingOccurrences(of: "iOS ", with: "") : nil,
-            version == nil ? destination.detail : nil,
-            Self.isBooted(destination) ? "Booted" : nil,
-          ]
-          .compactMap { $0 }.joined(separator: " · ")
-          KitMenuTile(
-            name.title, systemImage: destination.symbolName, detail: detail.isEmpty ? nil : detail,
-            isOn: destination.id == selected
-          ) { actions.selectedDestinationID = destination.id }
-          .kitMenuFilter(destination.name, kind: group.kind)
-          .kitMenuPreview(Self.sentence(destination))
-          .disabled(!destination.isAvailable)
-        }
+    let grid = KitMenuGrid {
+      ForEach(group.destinations) { destination in
+        let version = Self.version(destination)
+        let name = Self.tileName(destination.name, family: group.prefix)
+        let detail = [
+          name.chip,
+          version != shared ? version?.replacingOccurrences(of: "iOS ", with: "") : nil,
+          version == nil ? destination.detail : nil,
+          Self.isBooted(destination) ? "Booted" : nil,
+        ]
+        .compactMap { $0 }.joined(separator: " · ")
+        KitMenuTile(
+          name.title, systemImage: destination.symbolName, detail: detail.isEmpty ? nil : detail,
+          isOn: destination.id == selected
+        ) { actions.selectedDestinationID = destination.id }
+        .kitMenuFilter(destination.name, kind: group.kind)
+        .kitMenuPreview(Self.sentence(destination))
+        .disabled(!destination.isAvailable)
+      }
+    }
+    return Group {
+      if let title = group.title {
+        KitMenuSection(title, value: shared) { grid }
+      } else {
+        grid
       }
     }
   }
@@ -698,7 +707,7 @@ private struct DestinationMenu: View {
     func of(_ kinds: Set<RunDestination.Kind>) -> [RunDestination] { destinations.filter { kinds.contains($0.kind) } }
     let simulators = of([.iOSSimulator])
     let groups = [
-      Family(destinations: of([.mac]), kind: "Computer"),
+      Family(destinations: of([.mac]), tiles: !simulators.isEmpty || !of([.iOSDevice]).isEmpty, kind: "Computer"),
       Family(title: "Other Machines", destinations: of([.remote]), kind: "Machine"),
       Family(title: "Containers", destinations: of([.container]), kind: "Container"),
       Family(title: "Devices", destinations: of([.iOSDevice]), tiles: true, kind: "Device"),
