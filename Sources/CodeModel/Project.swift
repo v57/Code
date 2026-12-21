@@ -248,6 +248,7 @@ public final class Project {
     if old.focusOffset != nil, old.focusedRanges.contains(where: { $0.start <= offset && offset < $0.end }), !old.isLeftOut(offset: offset) { return }
     // Without a focus, is this in what's left out?
     let plain = old.focusOffset == nil ? old : Unit(path: old.path, source: old.source, syntax: old.syntax)
+    defer { if plain !== old { plain.release() } }
     let wanted = plain.isLeftOut(offset: offset) ? offset : nil
     if wanted == old.focusOffset { return }
     // Two offsets in the same branch read the same: the check on shape below keeps what's built.
@@ -257,6 +258,7 @@ public final class Project {
 
   @discardableResult
   private func install(_ new: Unit, at index: Int32, replacing old: Unit) -> Bool {
+    defer { old.release() }
     new.moduleName = old.moduleName
     units[Int(index)] = new
     if new.shape == old.shape { return true }

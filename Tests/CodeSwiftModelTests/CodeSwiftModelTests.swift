@@ -373,6 +373,26 @@ private func unit(_ text: String) -> CodeSwiftModel.Unit {
     #expect(package.model.tables.isEmpty)
     #expect(package.model.place(of: package.model.answer(path: path, line: 1, character: 17).sites[0])?.line == 1)
   }
+
+  @Test func aReplacedFileIsFreed() throws {
+    let package = try Package(["Sources/App/A.swift": "struct S { func m() {} }\nfunc t(s: S) { let x = s; x.@@m() }"])
+    let path = package.marks["m"]!.path
+    let project = package.model.project
+    weak var first: CodeSwiftModel.Unit?
+    weak var second: CodeSwiftModel.Unit?
+    // A question scans the body, whose facts hold the unit: an edit after it must still let the old reading go.
+    do {
+      first = project.units[Int(project.unitByPath[path]!)]
+      #expect(package.answer("m").places == ["Sources/App/A.swift:1"])
+      #expect(!first!.scans.isEmpty)
+      #expect(project.update(path: path, text: "struct S { func m() {} }\nfunc t(s: S) { let x = s; x.m(); x.m() }\n"))
+      second = project.units[Int(project.unitByPath[path]!)]
+      #expect(package.answer("m").places == ["Sources/App/A.swift:1"])
+      #expect(!project.update(path: path, text: "struct S { func n() {} }\nfunc t(s: S) { let x = s; x.n() }\n"))
+    }
+    #expect(first == nil)
+    #expect(second == nil)
+  }
 }
 
 /// The benchmark's folder beside this repository (`../Demos/CodeModelBench`), where it's checked out.

@@ -367,6 +367,13 @@ public final class Unit {
     for scan in scans.values { scan.dropTypes() }
   }
 
+  /// Replaced by a newer reading of the file: what was kept per body goes. A body's facts hold their unit, so a unit
+  /// that keeps them is never freed, with its tokens and declarations.
+  package func release() {
+    chains.removeAll()
+    scans.removeAll()
+  }
+
   /// Local declarations join `decls` as bodies get scanned, so the site map can go stale for them.
   package func declaredSiteFresh(at token: Int, unitIndex: Int32) -> Site? {
     for index in decls.indices.reversed() {
