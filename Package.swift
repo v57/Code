@@ -284,7 +284,7 @@ where (target.type == .regular || target.type == .executable) && target.name != 
   target.swiftSettings = (target.swiftSettings ?? []) + [
     .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "SwiftUIPortability"])
   ]
-  if ["CodeIcons", "CodeKit", "CodeActionsUI"].contains(target.name) {
+  if ["CodeIcons", "CodeEditor", "CodeKit", "CodeActionsUI"].contains(target.name) {
     target.dependencies += [.product(name: "SwiftUI", package: "SwiftUI")]
   }
 }

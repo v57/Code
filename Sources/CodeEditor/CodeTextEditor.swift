@@ -113,4 +113,46 @@
       }
     }
   }
+#else
+  import CodeHighlighting
+  import SwiftUI
+
+  /// The code editor as a SwiftUI view over a string, where neither AppKit nor UIKit is around: SwiftUI's text editor
+  /// with the theme's font and text color, and the Mac's API. No syntax colors yet, and the selection isn't reported.
+  public struct CodeTextEditor: View {
+    @Binding public var text: String
+    public var language: LanguageSpec?
+    public var configuration: EditorConfiguration
+    public var onSelectionChange: @MainActor (EditorSelection) -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(
+      text: Binding<String>, language: LanguageSpec?,
+      configuration: EditorConfiguration = EditorConfiguration(),
+      onSelectionChange: @escaping @MainActor (EditorSelection) -> Void = { _ in }
+    ) {
+      _text = text
+      self.language = language
+      self.configuration = configuration
+      self.onSelectionChange = onSelectionChange
+    }
+
+    public var body: some View {
+      let theme = configuration.theme(isDark: colorScheme == .dark)
+      TextEditor(text: configuration.isEditable ? $text : .constant(text))
+        .textEditorStyle(.plain)
+        .font(
+          configuration.fontName.map { Font.custom($0, size: configuration.fontSize) }
+            ?? .system(size: configuration.fontSize, design: .monospaced))
+        .foregroundStyle(Self.color(theme.syntax.plainText))
+        .autocorrectionDisabled()
+        .background { if configuration.drawsBackground { Self.color(theme.background) } }
+    }
+
+    /// A 0xRRGGBB theme color.
+    private static func color(_ hex: UInt32) -> Color {
+      Color(
+        red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+  }
 #endif
