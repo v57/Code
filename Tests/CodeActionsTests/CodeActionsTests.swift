@@ -151,7 +151,7 @@ import Testing
 
   @Test func stripsEscapes() {
     #expect(ANSI.strip("\u{1B}[1;31merror:\u{1B}[0m x") == "error: x")
-    #expect(ANSI.strip("\u{1B}]8;;https://x\u{1B}\\link") == "\\link")
+    #expect(ANSI.strip("[\u{1B}]8;;https://x\u{1B}\\link\u{1B}]8;;\u{1B}\\]") == "[link]")
   }
 }
 

@@ -386,7 +386,11 @@ public enum ANSI {
         while let c = scalars.next(), !(0x40...0x7E).contains(c.value) {}
       } else if next == "]" {
         // OSC: up to BEL or ESC \.
-        while let c = scalars.next(), c != "\u{07}", c != "\u{1B}" {}
+        while let c = scalars.next(), c != "\u{07}" {
+          guard c == "\u{1B}" else { continue }
+          _ = scalars.next()
+          break
+        }
       }
     }
     return result
