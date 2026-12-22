@@ -60,7 +60,7 @@ extension ActionController {
   /// side's own source does.
   public func source(named from: String) -> BuildSource? {
     if from == RunPreset.local || from.isEmpty { return .local }
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       return destinations.contains { $0.kind == .remote && $0.name == from } ? .local : nil
     #else
       return buildSources.first { $0.name == from }
@@ -71,7 +71,7 @@ extension ActionController {
   /// is the one the toolbar lists), its device (`refreshPresetDestinations`).
   public func state(of preset: RunPreset) -> RunPresetState {
     guard let source = source(named: preset.from) else {
-      #if os(iOS)
+      #if os(iOS) || os(Android)
         return .unavailable("\(root.lastPathComponent) isn’t on \(preset.from), or it can’t be reached from here.")
       #else
         return didReceiveMachines ? .unavailable("\(preset.from) isn’t one of your machines now.") : .ready
@@ -88,7 +88,7 @@ extension ActionController {
         return .unavailable(Self.cannot(preset.action, scheme: scheme.name))
       }
     }
-    #if !os(iOS)
+    #if !(os(iOS) || os(Android))
       if source.isLocal, hasPresetDestinations, !preset.target.isEmpty {
         guard let destination = presetDestinations.first(where: { $0.name == preset.target }) else {
           return .unavailable("\(preset.target) isn’t connected.")
@@ -120,7 +120,7 @@ extension ActionController {
   /// Lists every destination the presets' schemes can run on (their platforms, else the Mac's and iOS's), so the bar
   /// can tell which device is gone. On iPhone and iPad nothing runs here: their machines are the destinations.
   public func refreshPresetDestinations(for presets: [RunPreset]) {
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       _ = presets
     #else
       let local = presets.filter(\.isLocal)
@@ -159,7 +159,7 @@ extension ActionController {
     let (scheme, container) = try await scheme(for: preset, source: source)
     guard scheme.supports(preset.action) else { throw ActionError.missing(Self.cannot(preset.action, scheme: scheme.name)) }
     var destination: RunDestination?
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       // Built on a machine: the project's own (the session's pick) for "local", else the one named.
       destination =
         preset.isLocal ? selectedDestination : destinations.first { $0.kind == .remote && $0.name == preset.from }

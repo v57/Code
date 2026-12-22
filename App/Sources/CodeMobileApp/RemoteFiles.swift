@@ -297,36 +297,42 @@ struct CodeLinesView: View {
 }
 
 /// Moves a text's rows after its first `width` to the right: the text is laid out `width` narrower, so the moved
-/// rows still end inside its padded frame. Before iOS 18 (no text renderers) the rows go on under the line's text.
+/// rows still end inside its padded frame. Without text renderers (before iOS 18, off Apple's platforms) the rows go on under the line's text.
 private struct ContinuationIndent: ViewModifier {
   var width: CGFloat
 
   func body(content: Content) -> some View {
-    if #available(iOS 18, macOS 15, *) {
+    #if canImport(Darwin)
+      if #available(iOS 18, macOS 15, *) {
+        content
+          .textRenderer(ContinuationRenderer(width: width))
+          .padding(.trailing, width)
+      } else {
+        content
+      }
+    #else
       content
-        .textRenderer(ContinuationRenderer(width: width))
-        .padding(.trailing, width)
-    } else {
-      content
-    }
+    #endif
   }
 }
 
-@available(iOS 18, macOS 15, *)
-private struct ContinuationRenderer: TextRenderer {
-  var width: CGFloat
+#if canImport(Darwin)
+  @available(iOS 18, macOS 15, *)
+  private struct ContinuationRenderer: TextRenderer {
+    var width: CGFloat
 
-  // No `displayPadding` for the moved rows: it also widens the layout, which then broke rows `width` later than the
-  // frame was measured for (rows past the edge, an empty row at the end).
-  func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-    for (index, line) in layout.enumerated() {
-      if index == 0 {
-        context.draw(line)
-      } else {
-        var shifted = context
-        shifted.translateBy(x: width, y: 0)
-        shifted.draw(line)
+    // No `displayPadding` for the moved rows: it also widens the layout, which then broke rows `width` later than the
+    // frame was measured for (rows past the edge, an empty row at the end).
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+      for (index, line) in layout.enumerated() {
+        if index == 0 {
+          context.draw(line)
+        } else {
+          var shifted = context
+          shifted.translateBy(x: width, y: 0)
+          shifted.draw(line)
+        }
       }
     }
   }
-}
+#endif

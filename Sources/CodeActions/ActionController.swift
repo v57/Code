@@ -342,7 +342,7 @@
       destinationsTask?.cancel()
       isLoadingDestinations = true
       destinationsTask = Task {
-        #if os(iOS)
+        #if os(iOS) || os(Android)
           // Nothing builds or runs here: only other machines.
           let destinations: [RunDestination] = []
           _ = platforms
@@ -616,7 +616,7 @@
     private static func search(for root: URL) async -> (name: String, relativePath: String?, origin: String?) {
       let home = NSHomeDirectory() + "/"
       let origin = await Task.detached(priority: .utility) { () -> String? in
-        #if os(iOS)
+        #if os(iOS) || os(Android)
           return nil
         #else
           guard let git = ShellEnvironment.shared.which("git") else { return nil }

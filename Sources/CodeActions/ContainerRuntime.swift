@@ -4,6 +4,8 @@ import Foundation
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Android)
+  import Android
 #endif
 
 /// A container runtime on this computer that `docker` reaches through a socket: a Colima profile, or a Docker context
@@ -61,7 +63,7 @@ public enum ContainerRuntimes {
 
   /// The runtimes the `docker` command can use, running or not.
   public static func detect(environment: ShellEnvironment = .shared) -> [ContainerRuntime] {
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       return []
     #else
       #if DEBUG
@@ -148,7 +150,7 @@ public enum ContainerRuntimes {
     #else
       guard endpoint.hasPrefix("unix://") else { return false }
       let path = String(endpoint.dropFirst("unix://".count))
-      #if canImport(Darwin)
+      #if canImport(Darwin) || canImport(Android)
         let kind = SOCK_STREAM
       #else
         let kind = Int32(SOCK_STREAM.rawValue)

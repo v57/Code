@@ -20,7 +20,7 @@ let kits = String(Context.packageDirectory.split(whereSeparator: { $0 == "/" || 
 ///   file into Code.app with Resources (the icon, assets, Info.plist and entitlements); on Linux and Windows the Code
 ///   target below does.
 /// - CodeMobileApp: the iPhone and iPad app (remote actions), all of it but its entry point
-///   (Sources/CodeMobile/CodeMobileMain.swift, the Xcode project's Code iOS target).
+///   (Sources/CodeMobile/CodeMobileMain.swift, the Xcode project's Code iOS target). It is the app on Android too.
 let appSettings: [SwiftSetting] = [
   .swiftLanguageMode(.v6), .defaultIsolation(MainActor.self), .enableUpcomingFeature("ApproachableConcurrency"),
   .enableUpcomingFeature("MemberImportVisibility"),
@@ -76,14 +76,20 @@ for target in package.targets where target.name == "CodeApp" {
 package.dependencies += [v57("SwiftUI")]
 // On Apple platforms `import Foundation` brings Combine (ObservableObject, @Published), URLSession and the file APIs
 // SwiftUIPortability adds along: every file gets them here too.
+#if V57_ANDROID
+// … and `import SwiftUI` brings Observation.
+let offAppleModules = ["Combine", "FoundationNetworking", "Observation", "SwiftUIPortability"]
+#else
+let offAppleModules = ["Combine", "FoundationNetworking", "SwiftUIPortability"]
+#endif
 let offAppleSettings =
   appSettings + [
     .unsafeFlags(
-      ["Combine", "FoundationNetworking", "SwiftUIPortability"].flatMap {
+      offAppleModules.flatMap {
         ["-Xfrontend", "-import-module", "-Xfrontend", $0]
       })
   ]
-for target in package.targets where target.name == "CodeApp" {
+for target in package.targets where ["CodeApp", "CodeMobileApp"].contains(target.name) {
   target.dependencies += [
     .product(name: "SwiftUI", package: "SwiftUI"), .product(name: "SwiftUIPortability", package: "SwiftUI"),
   ]
@@ -108,11 +114,11 @@ package.targets.append(
 package.products.append(.executable(name: "Code", targets: ["Code"]))
 #elseif V57_ANDROID
 // On Android the app is a shared library the Kotlin host loads (SwiftUI's Android/scripts/build-app --package-path
-// <this folder> --product CodeAndroid).
+// <this folder> --product CodeAndroid). The iPhone and iPad app: a tablet has no toolchain to build with either.
 package.targets.append(
   .target(
-    name: "Code", dependencies: ["CodeApp", .product(name: "SwiftUI", package: "SwiftUI")],
+    name: "CodeMobile", dependencies: ["CodeMobileApp", .product(name: "SwiftUI", package: "SwiftUI")],
     swiftSettings: offAppleSettings))
-package.products.append(.library(name: "CodeAndroid", type: .dynamic, targets: ["Code"]))
+package.products.append(.library(name: "CodeAndroid", type: .dynamic, targets: ["CodeMobile"]))
 #endif
 #endif

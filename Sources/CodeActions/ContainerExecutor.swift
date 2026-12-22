@@ -30,7 +30,7 @@ public struct ContainerExecutor: ActionExecutor {
   var runsHere: Bool { toolchain == .docker }
 
   public func start(_ command: String, directory: URL, environment: [String: String]) throws -> any ActionCommand {
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       throw ActionError.missing("Containers run on a computer.")
     #else
       guard ContainerRuntimes.isOpen(runtime.endpoint) else {
@@ -116,7 +116,7 @@ public struct ContainerExecutor: ActionExecutor {
   }
 }
 
-#if !os(iOS)
+#if !(os(iOS) || os(Android))
   /// `docker run` on a terminal here. Stop kills the container itself: signals to the client alone can leave it running.
   final class ContainerCommand: ActionCommand, @unchecked Sendable {
     private let process: PTYProcess

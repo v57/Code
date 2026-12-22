@@ -138,10 +138,11 @@ struct ProjectsWelcome: View {
   var body: some View {
     KitWelcome(
       emptyTitle: "No Projects on Your Devices",
-      emptyMessage:
-        "Code runs Build, Test and Clean on your Macs. In the Vault app on a Mac, turn on SSH from your devices and allow this device, or connect the Mac to a Hub; then open a project in Code there: it shows up here."
+      emptyMessage: VaultICloud.isSupported
+        ? "Code runs Build, Test and Clean on your Macs. In the Vault app on a Mac, turn on SSH from your devices and allow this device, or connect the Mac to a Hub; then open a project in Code there: it shows up here."
+        : "Code runs Build, Test and Clean on your computers over SSH. It finds the projects in your vault, which only the Vault app can read on this device for now."
     ) {
-      if showsPrivacy {
+      if showsPrivacy, VaultICloud.isSupported {
         WelcomeAction("Privacy", detail: "iCloud on this device", systemImage: "hand.raised") {
           privacyShown = true
         }
@@ -263,7 +264,9 @@ struct ProjectsSidebar: View {
         // iCloud off is a reason for none.
         if projects.isEmpty {
           SectionEmptyActions("Projects on your other devices appear here.") {
-            Button("Privacy: iCloud on This Device", systemImage: "hand.raised") { showsPrivacy = true }
+            if VaultICloud.isSupported {
+              Button("Privacy: iCloud on This Device", systemImage: "hand.raised") { showsPrivacy = true }
+            }
           }
         }
       }
@@ -286,8 +289,10 @@ struct ProjectsSidebar: View {
         }
         // The kit's icon button: a kit button style sets its own label style, so `.labelStyle(.iconOnly)` around
         // `.kitPlain` still showed the title ("Priva…").
-        Button("Privacy", systemImage: "hand.raised") { showsPrivacy = true }
-          .buttonStyle(.kitIcon)
+        if VaultICloud.isSupported {
+          Button("Privacy", systemImage: "hand.raised") { showsPrivacy = true }
+            .buttonStyle(.kitIcon)
+        }
       }
     }
     .modifier(PrivacySheet(isPresented: $showsPrivacy))

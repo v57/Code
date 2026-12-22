@@ -363,9 +363,14 @@ struct SchemeTools: View {
         placeholder: String(localized: "Mac password"),
         help: passwordTarget.flatMap { $0.user.isEmpty ? nil : String(localized: "\($0.user) on \($0.name)") }),
       footnote:
-        String(
+        VaultICloud.isSupported
+        ? String(
           localized:
             "An SSH session can’t use the login keychain until it’s unlocked. Code unlocks it with this password before each build, and keeps it in iCloud Keychain."
+        )
+        : String(
+          localized:
+            "An SSH session can’t use the login keychain until it’s unlocked. Code unlocks it with this password before each build, and keeps it encrypted on this device."
         ),
       confirm: String(localized: "Save")
     ) { password in

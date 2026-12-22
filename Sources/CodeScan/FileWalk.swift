@@ -1,5 +1,10 @@
 import CodeFolders
 import Foundation
+#if canImport(Android)
+  import Android
+  /// `FileWalk.read` hides the plain name, and Bionic's functions can't be named through their module.
+  private func systemRead(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { read(fd, buffer, count) }
+#endif
 
 /// Walks a folder and reads its source files on a few threads, handing each file's padded bytes to a closure.
 ///
@@ -144,6 +149,8 @@ struct FileReader {
       while count < size {
         #if canImport(Darwin)
           let done = Darwin.read(fd, buffer + count, size - count)
+        #elseif canImport(Android)
+          let done = systemRead(fd, buffer + count, size - count)
         #else
           let done = Glibc.read(fd, buffer + count, size - count)
         #endif

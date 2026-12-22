@@ -4,6 +4,8 @@ import Foundation
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Android)
+  import Android
 #endif
 
 /// Where builds go once the user opts in (`standard`, `optIn`): an instance `<kind>/<project>/<n>` of a builds folder
