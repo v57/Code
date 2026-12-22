@@ -86,7 +86,7 @@ func v57(_ name: String) -> Package.Dependency {
 /// The apps are the package in App/ (App/Package.swift), so the libraries carry none of their dependencies.
 /// CodeSimulatorPrivate is Objective-C over Xcode's simulator frameworks, macOS only (an empty stub elsewhere, since
 /// SwiftPM builds every target on every platform).
-#if os(Windows) || os(Linux)
+#if os(Windows) || os(Linux) || V57_ANDROID
 let simulatorPrivateExcludes = ["CodeSimulatorPrivate.m"]
 #else
 let simulatorPrivateExcludes = ["Stub.c"]
@@ -270,7 +270,7 @@ let package = Package(
       name: "CodeFormattingTests", dependencies: ["CodeFormatting"], swiftSettings: swiftSettings),
   ])
 
-#if os(Windows) || os(Linux)
+#if os(Windows) || os(Linux) || V57_ANDROID
 // Off Apple platforms SwiftUI, CryptoKit and os are v57/SwiftUI's, and SwiftUIPortability adds the Foundation APIs
 // swift-corelibs-foundation lacks.
 package.dependencies += [v57("SwiftUI")]

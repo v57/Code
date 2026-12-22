@@ -69,7 +69,7 @@ for target in package.targets where target.name == "CodeApp" {
   target.dependencies += [.product(name: "DevScreenshots", package: "Dev")]
 }
 
-#if os(Windows) || os(Linux)
+#if os(Windows) || os(Linux) || V57_ANDROID
 // Off Apple platforms SwiftUI is v57/SwiftUI's, and SwiftUIPortability adds the Foundation APIs
 // swift-corelibs-foundation lacks. Only here: on Apple platforms the apps use Apple's SwiftUI, and v57/SwiftUI (with
 // its swift-syntax) stays out of the package graph Xcode resolves.
@@ -106,5 +106,13 @@ package.targets.append(
     name: "Code", dependencies: ["CodeApp", .product(name: "SwiftUI", package: "SwiftUI")],
     swiftSettings: offAppleSettings))
 package.products.append(.executable(name: "Code", targets: ["Code"]))
+#elseif V57_ANDROID
+// On Android the app is a shared library the Kotlin host loads (SwiftUI's Android/scripts/build-app --package-path
+// <this folder> --product CodeAndroid).
+package.targets.append(
+  .target(
+    name: "Code", dependencies: ["CodeApp", .product(name: "SwiftUI", package: "SwiftUI")],
+    swiftSettings: offAppleSettings))
+package.products.append(.library(name: "CodeAndroid", type: .dynamic, targets: ["Code"]))
 #endif
 #endif
