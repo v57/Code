@@ -1,3 +1,4 @@
+#if os(macOS) || os(Windows) || os(Linux)
 import Foundation
 import Testing
 
@@ -74,3 +75,4 @@ import Testing
     #expect(ExecutableSearch.find("gopls", environment: ["PATH": "/nowhere"]) == nil)
   }
 }
+#endif

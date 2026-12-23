@@ -15,7 +15,7 @@ private final class Client: @unchecked Sendable {
   private(set) var notifications: [JSONValue] = []
 
   init() {
-    let loop = LanguageServerLoop(input: toServer.fileHandleForReading.fileDescriptor, output: fromServer.fileHandleForWriting.fileDescriptor)
+    nonisolated(unsafe) let loop = LanguageServerLoop(input: toServer.fileHandleForReading.fileDescriptor, output: fromServer.fileHandleForWriting.fileDescriptor)
     thread = Thread { loop.run() }
     thread.start()
   }
