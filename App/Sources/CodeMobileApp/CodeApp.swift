@@ -140,7 +140,7 @@ struct ProjectsWelcome: View {
       emptyTitle: "No Projects on Your Devices",
       emptyMessage: VaultICloud.isSupported
         ? "Code runs Build, Test and Clean on your Macs. In the Vault app on a Mac, turn on SSH from your devices and allow this device, or connect the Mac to a Hub; then open a project in Code there: it shows up here."
-        : "Code runs Build, Test and Clean on your computers over SSH. It finds the projects in your vault, which only the Vault app can read on this device for now."
+        : "Code runs Build, Test and Clean on your computers over SSH. In the Vault app, connect this device to the same Hub as your computers, or join them; projects you open in Code there show up here."
     ) {
       if showsPrivacy, VaultICloud.isSupported {
         WelcomeAction("Privacy", detail: "iCloud on this device", systemImage: "hand.raised") {
