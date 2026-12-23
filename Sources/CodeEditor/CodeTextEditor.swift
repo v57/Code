@@ -118,7 +118,8 @@
   import SwiftUI
 
   /// The code editor as a SwiftUI view over a string, where neither AppKit nor UIKit is around: SwiftUI's text editor
-  /// with the theme's font and text color, and the Mac's API. No syntax colors yet, and the selection isn't reported.
+  /// with the theme's font and syntax colors, line numbers where it has them, and the Mac's API. The selection isn't
+  /// reported.
   public struct CodeTextEditor: View {
     @Binding public var text: String
     public var language: LanguageSpec?
@@ -145,8 +146,26 @@
           configuration.fontName.map { Font.custom($0, size: configuration.fontSize) }
             ?? .system(size: configuration.fontSize, design: .monospaced))
         .foregroundStyle(Self.color(theme.syntax.plainText))
+        .textEditorLineNumbers(configuration.showLineNumbers ? .visible : .hidden)
+        .textEditorHighlighting([theme.id, language?.name ?? ""]) { [language] in Self.runs($0, language: language, scheme: theme.syntax) }
         .autocorrectionDisabled()
         .background { if configuration.drawsBackground { Self.color(theme.background) } }
+    }
+
+    /// Files longer than this keep the plain text color (each edit colors the whole text again).
+    private static let highlightLimit = 400_000
+
+    static func runs(_ text: String, language: LanguageSpec?, scheme: CodeColorScheme) -> [TextEditorRun] {
+      guard let language, text.utf8.count <= highlightLimit else { return [] }
+      var scanner = CodeScanner(code: text, spec: language)
+      var colors: [UInt32: Color] = [:]
+      return scanner.scan().compactMap { token in
+        guard token.kind != .plainText else { return nil }
+        let hex = scheme.color(for: token.kind)
+        let color = colors[hex] ?? Self.color(hex)
+        colors[hex] = color
+        return TextEditorRun(range: token.range.location..<(token.range.location + token.range.length), color: color)
+      }
     }
 
     /// A 0xRRGGBB theme color.
