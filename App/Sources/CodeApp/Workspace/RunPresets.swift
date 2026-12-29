@@ -1,4 +1,5 @@
 import CodeKit
+import ComponentKit
 import Foundation
 import Observation
 import VaultKit
@@ -258,6 +259,7 @@ import VaultKit
   /// Runs a preset with its own choices; the toolbar stays as it is.
   func run(_ item: Item, environment: [String: String] = [:]) {
     actions.perform(preset: item.preset, tag: item.id, environment: environment)
+    KitSound.play(.start)
   }
 
   func isRunning(_ item: Item) -> Bool {
