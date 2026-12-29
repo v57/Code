@@ -66,6 +66,8 @@ struct ProjectsView: View {
         split
       }
     }
+    // A project's title is orange; the welcome has no colour of its own.
+    .kitPageHue(selection == nil ? nil : .orange)
     .environment(shown)
     .task {
       #if DEBUG
@@ -107,11 +109,14 @@ struct ProjectsView: View {
         .kitSidebarColumn()
     } detail: {
       NavigationStack {
-        if let project = projects.first(where: { $0.id == selection }) {
-          ProjectScreen(project: project, vault: vault).id(project.id)
-        } else {
-          ProjectsWelcome(projects: projects, selection: $selection)
+        Group {
+          if let project = projects.first(where: { $0.id == selection }) {
+            ProjectScreen(project: project, vault: vault)
+          } else {
+            ProjectsWelcome(projects: projects, selection: $selection)
+          }
         }
+        .kitPageChange(selection)
       }
       .kitSidebarToggle(columnVisibility: $columnVisibility)
     }

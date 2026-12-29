@@ -55,7 +55,6 @@ struct ProjectScreen: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(.kitWindow)
     .kitPane(.content)
     .kitToolbar(project.name, title: {
       HStack(spacing: KitMetrics.gutter) {

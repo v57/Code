@@ -28,6 +28,8 @@ struct EditorArea: View {
         emptyState
       }
     }
+    // The editor is one page for every file: it keeps their places.
+    .kitPageChange(detachedDocument == nil && workspace.selectedDocument == nil ? "welcome" : "editor")
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
