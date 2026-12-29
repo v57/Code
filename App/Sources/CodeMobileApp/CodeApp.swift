@@ -12,6 +12,7 @@ public struct CodeApp: App {
     // The devices and their projects sync on their own, and this device's key goes out, so a Mac can let it in (the
     // Vault app's SSH from your devices); devices are Personal's.
     Vault.shared.startSync()
+    VaultInterface.follow()
     try? Vault.shared.store?.publishDeviceKey()
   }
 
@@ -136,9 +137,10 @@ struct OpenProject: Hashable {
 struct ProjectsWelcome: View {
   let projects: [RemoteProject]
   @Binding var selection: RemoteProject.ID?
-  /// The Privacy action (iCloud), for iPhone's first screen, which has no sidebar status bar to hold it.
+  /// The Privacy action (iCloud) and Sounds & Motion, for iPhone's first screen, which has no sidebar status bar to hold it.
   var showsPrivacy = false
   @State private var privacyShown = false
+  @State private var interfaceShown = false
 
   var body: some View {
     KitWelcome(
@@ -150,6 +152,11 @@ struct ProjectsWelcome: View {
       if showsPrivacy, VaultICloud.isSupported {
         WelcomeAction("Privacy", detail: "iCloud on this device", systemImage: "hand.raised") {
           privacyShown = true
+        }
+      }
+      if showsPrivacy {
+        WelcomeAction("Sounds & Motion", detail: "What Code plays and moves", systemImage: "speaker.wave.2") {
+          interfaceShown = true
         }
       }
     } recents: {
@@ -164,6 +171,7 @@ struct ProjectsWelcome: View {
     .listTitle("On Your Devices")
     .kitPane(.content)
     .modifier(PrivacySheet(isPresented: $privacyShown))
+    .kitInterfaceSheet(isPresented: $interfaceShown)
   }
 }
 
@@ -193,6 +201,7 @@ struct ProjectsSidebar: View {
   @Binding var columnVisibility: NavigationSplitViewVisibility
   @State private var search = ""
   @State private var showsPrivacy = false
+  @State private var showsInterface = false
   /// The ids of the last projects opened here, newest first.
   @State private var recents = KitRecents(key: "recentProjects", limit: 3)
   @Environment(ShownProject.self) private var shownProject
@@ -298,9 +307,12 @@ struct ProjectsSidebar: View {
           Button("Privacy", systemImage: "hand.raised") { showsPrivacy = true }
             .buttonStyle(.kitIcon)
         }
+        Button("Sounds & Motion", systemImage: "speaker.wave.2") { showsInterface = true }
+          .buttonStyle(.kitIcon)
       }
     }
     .modifier(PrivacySheet(isPresented: $showsPrivacy))
+    .kitInterfaceSheet(isPresented: $showsInterface)
     .navigationTitle("Code")
   }
 }

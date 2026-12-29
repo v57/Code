@@ -26,6 +26,7 @@ public struct CodeApp: App {
     if !ScreenshotDemo.isOn {
       // The devices and their projects sync on their own, whichever v57 apps this Mac runs.
       Vault.shared.startSync()
+      VaultInterface.follow()
       let vaults = Vaults.shared
       for account in vaults.allAccounts {
         if let vault = vaults.vault(for: account) { ProjectAccounts.findIcons(in: vault) }
