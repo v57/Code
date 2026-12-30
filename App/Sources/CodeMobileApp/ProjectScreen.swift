@@ -16,7 +16,6 @@ struct ProjectScreen: View {
   @State private var lifetime: ProjectSessionLifetime
   private var session: ProjectSession { lifetime.session }
   @State private var pane = Pane.log
-  @State private var showsFiles = false
   /// A file pushed straight from here: an issue's, at its line (Debug: `CODE_DEBUG_SHOW=file:<path>`).
   @State private var shownFile: ShownFile?
   @State private var hidesUnreadable = false
@@ -65,17 +64,12 @@ struct ProjectScreen: View {
       if idiom != .phone, let controller = session.controller { SchemeTools(controller: controller, session: session) }
       if let source = session.source {
         ToolGroup(iconOnly: true) {
-          Button("Files on \(source.name)", systemImage: "folder") { showsFiles = true }
+          Button("Files on \(source.name)", systemImage: "folder") { showFiles(on: source) }
         }
       }
     }
     .modifier(PhoneActionBar(controller: idiom == .phone ? session.controller : nil))
     .navigationBarBackButtonHidden(true)
-    .navigationDestination(isPresented: $showsFiles) {
-      if let source = session.source {
-        RemoteFolderView(session: session, path: source.directory, title: project.name, isRoot: true)
-      }
-    }
     .navigationDestination(item: $shownFile) { shown in
       RemoteFileView(session: session, entry: shown.entry, issue: shown.issue)
     }
@@ -98,6 +92,11 @@ struct ProjectScreen: View {
     }
   }
 
+  /// Pushes the project's folder on the device it was read from.
+  private func showFiles(on source: SSHExecutor.Target) {
+    shownProject.push(.folder(session, path: source.directory, title: project.name, isRoot: true), idiom: idiom)
+  }
+
   #if DEBUG
     /// `CODE_DEBUG_SHOW`: `issues`, `files`, or `file:<path in the project>`.
     private func debugShow() async {
@@ -108,7 +107,7 @@ struct ProjectScreen: View {
       }
       guard let show = DebugLaunch.show, let source = session.source else { return }
       if show == "issues" { pane = .issues }
-      if show == "files" { showsFiles = true }
+      if show == "files" { showFiles(on: source) }
 
       if show.hasPrefix("file:") {
         let path = source.directory + "/" + show.dropFirst(5)

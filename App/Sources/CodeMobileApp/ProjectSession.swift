@@ -173,6 +173,12 @@ import VaultKit
   }
 }
 
+/// The same session, not an equal one: the pages of the project's files hold it on the stack's path (`ProjectPage`).
+extension ProjectSession: Hashable {
+  nonisolated static func == (lhs: ProjectSession, rhs: ProjectSession) -> Bool { lhs === rhs }
+  nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
 /// Holds a project's session for as long as its screen's state lives, and closes it after: on iPhone when the project is
 /// popped off the stack, on iPad when another project replaces it. Pushing Files or a file over the screen keeps the
 /// state (and the session) alive, where `onDisappear` fired and closed it, losing the log and stopping a build.

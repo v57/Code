@@ -47,9 +47,7 @@ struct ProjectsView: View {
   @State private var selection: RemoteProject.ID?
   @State private var columnVisibility = NavigationSplitViewVisibility.all
   @State private var compactColumn = NavigationSplitViewColumn.sidebar
-  /// iPhone's stack: the open project, then its files.
-  @State private var path = NavigationPath()
-  /// The open project's session, for the sidebar's activity card and its Build, Test and Stop.
+  /// The open project's session, for the sidebar's activity card and its Build, Test and Stop, and the pages over it.
   @State private var shown = ShownProject()
   @Environment(\.kitIdiom) private var idiom
 
@@ -70,6 +68,8 @@ struct ProjectsView: View {
     // A project's title is orange; the welcome has no colour of its own.
     .kitPageHue(selection == nil ? nil : .orange)
     .environment(shown)
+    // Folded or unfolded: the other stack starts at the project.
+    .onChange(of: idiom) { shown.leavePages() }
     .task {
       #if DEBUG
         if let id = DebugLaunch.selected(in: projects) { selection = id }
@@ -85,20 +85,21 @@ struct ProjectsView: View {
   /// project. (A collapsed split view reports its sidebar column whenever the detail's own stack pops, and value
   /// links don't push under a destination pushed by `navigationDestination(item:)`.)
   private var stack: some View {
-    NavigationStack(path: $path) {
+    NavigationStack(path: $shown.path) {
       sidebar
         .navigationDestination(for: OpenProject.self) { open in
           if let project = projects.first(where: { $0.id == open.id }) {
             ProjectScreen(project: project, vault: vault).id(project.id)
           }
         }
+        .projectPages()
     }
     .onChange(of: selection) { _, selection in
       guard let selection else { return }
-      path = NavigationPath([OpenProject(id: selection)])
+      shown.path = NavigationPath([OpenProject(id: selection)])
     }
     // Back on the root list: no row stays picked (tapping it again opens it again).
-    .onChange(of: path.count) { _, count in
+    .onChange(of: shown.path.count) { _, count in
       if count == 0 { selection = nil }
     }
   }
@@ -109,7 +110,7 @@ struct ProjectsView: View {
         .toolbar(removing: .sidebarToggle)
         .kitSidebarColumn()
     } detail: {
-      NavigationStack {
+      NavigationStack(path: $shown.pages) {
         Group {
           if let project = projects.first(where: { $0.id == selection }) {
             ProjectScreen(project: project, vault: vault)
@@ -118,10 +119,12 @@ struct ProjectsView: View {
           }
         }
         .kitPageChange(selection)
+        .projectPages()
       }
       .kitSidebarToggle(columnVisibility: $columnVisibility)
     }
     .onChange(of: selection) { _, selection in
+      shown.pages = []
       if selection != nil { compactColumn = .detail }
     }
   }

@@ -15,8 +15,8 @@ struct RemoteFolderView: View {
   var isRoot = false
   @State private var entries: [SFTPFileInfo]?
   @State private var error: String?
-  /// The file or folder a row pushed.
-  @State private var pushed: SFTPFileInfo?
+  @Environment(ShownProject.self) private var shownProject
+  @Environment(\.kitIdiom) private var idiom
 
   var body: some View {
     Group {
@@ -52,13 +52,6 @@ struct RemoteFolderView: View {
       KitTitle(title, meta: meta, systemImage: "folder", hue: .blue)
     }) {}
     .navigationBarBackButtonHidden(true)
-    .navigationDestination(item: $pushed) { entry in
-      if entry.isDirectory {
-        RemoteFolderView(session: session, path: entry.path, title: entry.name)
-      } else {
-        RemoteFileView(session: session, entry: entry)
-      }
-    }
     .task {
       do {
         let listed = try await session.fileClient().list(path)
@@ -80,7 +73,9 @@ struct RemoteFolderView: View {
         .foregroundStyle(entry.isDirectory ? AnyShapeStyle(Hue.blue.fill) : AnyShapeStyle(.kitSecondary))
     }
     .pushes()
-    .action { pushed = entry }
+    .action {
+      shownProject.push(entry.isDirectory ? .folder(session, path: entry.path, title: entry.name) : .file(session, entry), idiom: idiom)
+    }
   }
 
   private var meta: [String] {

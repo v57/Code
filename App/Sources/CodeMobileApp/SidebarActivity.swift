@@ -1,5 +1,6 @@
 import CodeActions
 import ComponentKit
+import SSHKit
 import SwiftUI
 
 /// The project a window shows now, for the projects sidebar beside it: its activity card says what the project is
@@ -9,6 +10,43 @@ import SwiftUI
   var session: ProjectSession?
   /// The pane the sidebar's activity line asks the project's screen for (the log, the issues); the screen takes it.
   var requestedPane: ProjectScreen.Pane?
+  /// iPhone's stack: the open project, then its pages.
+  var path = NavigationPath()
+  /// iPad's: the pages over the project beside the list.
+  var pages: [ProjectPage] = []
+
+  /// Pushes a page over the project, or over another of its pages.
+  func push(_ page: ProjectPage, idiom: KitIdiom) {
+    if idiom == .phone { path.append(page) } else { pages.append(page) }
+  }
+
+  /// Back to the project itself.
+  func leavePages() {
+    if path.count > 1 { path.removeLast(path.count - 1) }
+    pages = []
+  }
+}
+
+/// A folder or file of the project, pushed over it. A value on the stack's path: pushed with `isPresented:` or `item:`
+/// from a page that was itself pushed, it hung the app (iOS 27.3) when a frame came late, as SwiftUI made that page
+/// anew, its destination with it, and asked for the same push again and again.
+enum ProjectPage: Hashable {
+  /// `isRoot`: the project's own folder.
+  case folder(ProjectSession, path: String, title: String, isRoot: Bool = false)
+  case file(ProjectSession, SFTPFileInfo)
+}
+
+extension View {
+  /// Shows the `ProjectPage`s on the stack around this view.
+  func projectPages() -> some View {
+    navigationDestination(for: ProjectPage.self) { page in
+      switch page {
+      case .folder(let session, let path, let title, let isRoot):
+        RemoteFolderView(session: session, path: path, title: title, isRoot: isRoot)
+      case .file(let session, let entry): RemoteFileView(session: session, entry: entry)
+      }
+    }
+  }
 }
 
 extension ProjectSession {
