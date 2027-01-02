@@ -383,7 +383,7 @@
 
     private func load() {
       guard !isBroad else { return }
-      // A manifest is code: evaluated only in a trusted folder (FolderTrust).
+      // A manifest is code: where nothing sandboxes it, evaluated only in a trusted folder (FolderTrust).
       model = language.make(root, FolderTrust.isTrusted(URL(fileURLWithPath: root)))
       given = [:]
     }

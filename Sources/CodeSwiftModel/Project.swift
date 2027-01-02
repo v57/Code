@@ -244,8 +244,21 @@ final class SwiftLayout: ProjectLayout {
 }
 
 extension Project {
-  /// - Parameter runsManifest: whether `Package.swift` may be evaluated (`dump-package` runs it): only in a folder the
-  ///   person trusts (security audit H1). Without it the targets are the usual folders.
+  /// Whether `dump-package` can evaluate any folder's `Package.swift` safely. On the Mac SwiftPM runs it in a sandbox:
+  /// checked 2027-01-02, a manifest (and what it starts, `open` and `launchctl` included) writes no file and reaches no
+  /// network. It can read the person's files, but only into its own JSON, of which the target folders and names are
+  /// used here. Resolving is what would send it out, in a dependency's URL: `dump-package` doesn't, sourcekit-lsp does.
+  /// Elsewhere SwiftPM has no sandbox.
+  static var sandboxesManifests: Bool {
+    #if os(macOS)
+      true
+    #else
+      false
+    #endif
+  }
+
+  /// - Parameter runsManifest: whether `Package.swift` may be evaluated (`dump-package` runs it): in a folder that's
+  ///   trusted (security audit H1), or in any where `sandboxesManifests`. Without it the targets are the usual folders.
   public convenience init(root: String, useSDK: Bool = true, useClang: Bool = true, runsManifest: Bool = true) {
     let root = URL(fileURLWithPath: root).standardizedFileURL.path
     self.init(root: root, layout: SwiftLayout(root: root, useSDK: useSDK, useClang: useClang, runsManifest: runsManifest))

@@ -50,6 +50,8 @@ import SwiftUI
   var notarizationSetup: NotarizationSetupRequest?
   /// The Upload to App Store sheet: the scheme waiting for its build number.
   var appStoreUpload: AppStoreUploadRequest?
+  /// The trust question: what the project's first build, test or run waits for (`FolderTrustPrompt`).
+  var trustRequest: FolderTrustRequest?
   @ObservationIgnored private var installObserver: NSObjectProtocol?
   var isGoToLinePresented = false
   /// The last prompt asked, kept while its sheet closes.
@@ -233,6 +235,7 @@ import SwiftUI
   /// and Upload for its build number.
   func perform(_ kind: ActionKind) {
     guard services.settings.actionsEnabled else { return }
+    guard services.isTrusted else { return askForTrust { $0.perform(kind) } }
     // Without a window of its own, the window whose Projects list started it asks.
     let host = keepsRunsInBackground || isInBackground ? sheetHost ?? self : self
     let target = host === self ? nil : self
@@ -279,12 +282,13 @@ import SwiftUI
   func runPreset(at index: Int) {
     let items = presets.items
     guard services.settings.actionsEnabled, items.indices.contains(index) else { return }
-    presets.run(items[index], environment: previewEnvironment)
+    run(items[index])
   }
 
   /// Runs a preset with its own choices (the preset bar and the Projects list’s menu).
   func run(_ item: RunPresets.Item) {
     guard services.settings.actionsEnabled else { return }
+    guard services.isTrusted else { return askForTrust { $0.run(item) } }
     keepInBackgroundIfWindowless()
     presets.run(item, environment: previewEnvironment)
   }

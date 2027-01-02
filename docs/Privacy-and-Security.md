@@ -5,24 +5,27 @@ and when.
 
 ## Trusting a folder
 
-A project's own files can contain code that runs when an editor opens them: a language server's build settings, a
-formatter installed in the project, or a package manifest that fetches packages. So when you open a folder you
-haven't trusted, Code asks **Trust the authors of “*folder*”?**
+A project's own files can contain code that an editor would run: a language server's build settings, a formatter
+installed in the project, or the build itself. Opening a folder never asks you about it:
 
-- **Trust Folder**: the folder's own code may run. Language servers read its build settings (for an Xcode project,
-  Xcode reads them and fetches its packages), its formatters run when you save, and Swift reads the project.
-- **Don’t Trust**: the folder opens in **Restricted Mode**. You can read and edit every file, and nothing in the folder
-  runs on its own. Code asks again the next time you open the folder.
+- **A clone from GitHub, GitLab or Bitbucket** is trusted. Code looks at the address of the repository's `origin`
+  (`github.com`, `gitlab.com` or `bitbucket.org`, over HTTPS or SSH). Its language servers and formatters work at once.
+- **Any other folder** opens with Code's own tools. The first time you build, test or run it, Code asks **Trust
+  “*folder*”?** **Trust and Continue** starts what you chose, and the folder's language servers and formatters. Code asks
+  once for a folder. To turn them on without building, click **Trust Folder…** in the status bar.
 
-In Restricted Mode:
+Code can't tell whether a repository is safe: anyone can publish on those sites, and a clone from them can run its own
+code as soon as you open it. Before you open code from someone you don't trust, read it on the site.
+
+Until a folder is trusted:
 
 - Only Code's built-in language server runs. It runs inside Code and contacts nothing.
 - Formatters come only from your PATH, never from inside the project, and a formatter whose config is code (a
   JavaScript Prettier config, Prettier plugins, a `prettier` key in `package.json`, or `mix format`) doesn't run.
-- Code doesn't ask Xcode or Swift about the project, so no packages are resolved. Code still finds Xcode schemes from
-  the project's scheme files.
-
-The status bar shows **Restricted Mode** while the folder isn't trusted. Click it to be asked again.
+- Code doesn't ask Xcode about the project, and no packages are resolved. Code still finds Xcode schemes from the
+  project's scheme files.
+- On the Mac, Swift reads `Package.swift` to find the package's targets. Swift runs it in a sandbox, where it can't
+  change files or use the network. On Linux and Windows there is no such sandbox, so it isn't read.
 
 A folder inside a trusted folder is trusted too. The folders you trust are kept in Code's item in this Mac's
 keychain. They aren't synced to your other devices.
@@ -50,9 +53,9 @@ Code contacts no server on its own. Here's everything it can contact, and when.
 
 ### When you open a folder
 
-- **An untrusted folder**: nothing. Reading and editing files, the built-in language server and the scanner stay on
+- **A folder that isn't trusted**: nothing. Reading and editing files, the built-in language server and the scanner stay on
   your Mac.
-- **A trusted folder**: listing an Xcode project's schemes fetches nothing. Code reads them from the project's files,
+- **A trusted folder**, which every clone from GitHub, GitLab or Bitbucket is: listing an Xcode project's schemes fetches nothing. Code reads them from the project's files,
   or asks Xcode only when every package the project pins is already checked out on this Mac. When you pick an Xcode
   scheme, Xcode reads its build settings for the Swift language server, and that fetches every Swift package the
   project names, as Xcode does. Language servers may download toolchains or dependencies, depending on the server.

@@ -171,12 +171,16 @@ if let debugger = services.debugger, case .paused = debugger.state {
 
 ### Folder trust
 
-`isTrusted`, `asksForTrust`, `trustFolder()`, `declineTrust()`. Until the folder is trusted, only Code's built-in
-language server runs, formatters skip configurations that are code, and nothing reads the project through
-`xcodebuild` or SwiftPM (see [CodeFolders](CodeFolders.md)).
+`isTrusted`, `trustFolder()`. Ask before the first build or run, not when the folder opens. Until the folder is
+trusted, only Code's built-in language server runs, formatters skip configurations that are code, and nothing reads the
+project through `xcodebuild` (see [CodeFolders](CodeFolders.md)).
 
 ```swift
-if services.asksForTrust { services.trustFolder() }
+if !services.isTrusted {
+  guard await confirm() else { return }  // your own question
+  services.trustFolder()
+}
+services.actions.perform(.build)
 ```
 
 ### Definition tiers

@@ -86,6 +86,14 @@
       return matching.first { executable(for: $0) != nil } ?? matching.first
     }
 
+    /// Whether the file's language has a server that waits for the folder to be trusted.
+    public func waitsForTrust(_ url: URL) -> Bool {
+      isEnabled && !isTrusted
+        && configurations.contains {
+          $0.install != .builtIn && !disabledServerIDs.contains($0.id) && $0.languageID(for: url) != nil
+        }
+    }
+
     /// The server for a file, started on first use; nil when there is none
     /// or it isn't installed.
     func server(for url: URL) -> LanguageServer? {

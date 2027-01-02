@@ -279,7 +279,7 @@ import SwiftUI
     dismissBackgroundFailure(folder)
     if let shown = model(for: folder) {
       perform(action, on: shown, name: name, toast: toast)
-      if shown.appStoreUpload != nil || shown.notarizationSetup != nil { focus(folder) }
+      if shown.appStoreUpload != nil || shown.notarizationSetup != nil || shown.trustRequest != nil { focus(folder) }
       return
     }
     if let kept = backgroundProjects[folder] {
@@ -310,7 +310,7 @@ import SwiftUI
       let target = self.model(for: folder) ?? model
       for action in queued { perform(action, on: target, name: name, toast: toast) }
       // Nothing started: it couldn't, or a sheet asks first (the sheet's request keeps the project until then).
-      let asks = [host.appStoreUpload?.target, host.notarizationSetup?.target].contains { $0 === model }
+      let asks = [host.appStoreUpload?.target, host.notarizationSetup?.target, host.trustRequest?.target].contains { $0 === model }
       if target !== model || (!model.isInBackground && !asks) { model.services.shutDown() }
     }
   }

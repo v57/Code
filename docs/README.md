@@ -32,7 +32,7 @@ editor: it runs Build, Test and Clean on your own Macs over SSH and shows you th
   console, issues, breakpoints, and Install, Export and Upload.
 - [iPhone and iPad](iPhone-and-iPad.md): build and test on your Mac from your iPhone or iPad.
 - [Settings](Settings.md): every pane in Code's settings.
-- [Privacy and Security](Privacy-and-Security.md): trusting a folder, Restricted Mode, sign-in to your Macs, and what
+- [Privacy and Security](Privacy-and-Security.md): trusting a folder, sign-in to your Macs, and what
   Code sends over the network.
 - [Keyboard Shortcuts](Keyboard-Shortcuts.md): every menu command that has keys.
 

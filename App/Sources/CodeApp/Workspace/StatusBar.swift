@@ -22,14 +22,13 @@ private struct CodeStatusBar: ViewModifier {
       if let document = workspace.selectedDocument, document.isSaving {
         Text("Formatting…")
       }
-      if !model.services.isTrusted {
-        // Restricted mode (security audit H1): the folder's own tools don't run until it's trusted.
-        Button("Restricted Mode", systemImage: "lock.shield") { model.services.asksForTrust = true }
+      if waitsForTrust {
+        // Security audit H1: the language's own server starts once the folder is trusted, here or by the first build.
+        Button("Trust Folder…", systemImage: "lock.shield") { model.askForTrust() }
           .buttonStyle(.kitPlain)
-          .foregroundStyle(Hue.orange.text)
-          .kitHelp("This folder isn’t trusted: only Code’s language server and formatters from your PATH run, and no packages are resolved. Click to trust it.")
+          .kitHelp("This folder’s own language server and formatters start once you build it or trust it. Until then Code’s own answer.")
           // The bar is one accessibility element: its action reaches the question too.
-          .accessibilityAction(named: Text("Trust Folder…")) { model.services.asksForTrust = true }
+          .accessibilityAction(named: Text("Trust Folder…")) { model.askForTrust() }
       }
       if let document = workspace.selectedDocument, document.content == .text {
         Button(position) { model.isGoToLinePresented = true }
@@ -41,7 +40,13 @@ private struct CodeStatusBar: ViewModifier {
 
   /// A message, work going on, or a text document's caret.
   private var hasContent: Bool {
-    icon.systemImage != nil || workspace.selectedDocument?.content == .text || !model.services.isTrusted
+    icon.systemImage != nil || workspace.selectedDocument?.content == .text
+  }
+
+  /// The shown file would get more from a trusted folder.
+  private var waitsForTrust: Bool {
+    guard let document = workspace.selectedDocument, document.content == .text else { return false }
+    return model.services.languageServers.waitsForTrust(document.url)
   }
 
   /// What the status bar's message is about; no icon while there is none.

@@ -35,7 +35,7 @@
       // A call's "(" lists what it could mean (the Swift model's overloads).
       let calls: Set<String> = listsOverloads ? ["("] : []
       guard let (servers, url) = server else {
-        // Without a server (Restricted Mode, none installed), "." still asks the model or the scanner.
+        // Without a server (a folder not trusted yet, none installed), "." still asks the model or the scanner.
         let members: Set<String> = hasFastList ? ["."] : []
         return words.triggerCharacters.union(calls).union(members)
       }

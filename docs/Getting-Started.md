@@ -29,14 +29,11 @@ On Windows, download **Code-Windows-x64.zip** or **Code-Windows-arm64.zip** from
 1. Open Code. The first time, you see the welcome window.
 2. Click **Open…** and choose a folder, or drop a folder on the window. You can also choose **File ▸ Open Folder…**
    (⇧⌘O, or ⌘O in a window without a project) at any time.
-3. When the folder isn't one you trusted before, Code asks **Trust the authors of “*folder*”?**
-   - Click **Trust Folder** if you know where the code comes from. Its language servers, formatters and build tools
-     can then run.
-   - Click **Don’t Trust** to look at it safely. Code uses only its built-in language server and the formatters on
-     your PATH, and resolves no packages. The status bar shows **Restricted Mode**; click it to be asked again.
+3. The folder opens in the window: the files in the sidebar, the editor on the right and the toolbar on top.
 
-   [Privacy and Security](Privacy-and-Security.md#trusting-a-folder) explains what each answer means.
-4. The folder opens in the window: the files in the sidebar, the editor on the right and the toolbar on top.
+The first time you build, test or run a folder that isn't a clone from GitHub, GitLab or Bitbucket, Code asks **Trust
+“*folder*”?**, since that runs the project's own code.
+[Privacy and Security](Privacy-and-Security.md#trusting-a-folder) explains what that turns on.
 
 Each window shows one folder. When you open Code again, it opens the last project you opened, unless you opened Code
 with a folder or file. A folder you open in Code is also added to your vault's projects, so your other v57 apps and
@@ -59,8 +56,8 @@ devices can see it.
   **Open Folder…** opens another folder and the eye button shows or hides hidden files.
 - **The toolbar** has **Go Back** and **Go Forward**, Run (▶) and Stop (■), the project's title with what it's doing,
   the number of errors and warnings, then the scheme and the run destination, and **Preview**.
-- **The status bar** under the editor shows the line and column, and **Restricted Mode** while the folder isn't
-  trusted.
+- **The status bar** under the editor shows the line and column, and **Trust Folder…** while the file's language
+  server waits for the folder to be trusted.
 - The **Go** menu moves between files, tabs and definitions, the **Product** menu runs, builds and tests, and the
   **Debug** menu has the breakpoints and the debugger.
 

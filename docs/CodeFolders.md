@@ -6,8 +6,8 @@ CodeFolders holds the small things that [CodeActions](CodeActions.md), [CodeWork
 [CodeLSP](CodeLSP.md) and [CodeKit](CodeKit.md) share about a folder:
 
 - **Folder trust** (`FolderTrust`): whether a folder's own code may run. A cloned repository can name tools that run
-  when it is opened: a `buildServer.json` that SourceKit-LSP runs, a `node_modules/.bin/prettier`, a `Package.swift`
-  that `dump-package` evaluates, package URLs that `xcodebuild` resolves. Until the folder is trusted, the libraries
+  when it is opened: a `buildServer.json` that SourceKit-LSP runs, a `node_modules/.bin/prettier`, package URLs that
+  SourceKit-LSP and `xcodebuild` resolve. Until the folder is trusted, the libraries
   run none of it.
 - **Folder scope** (`FolderScope`): the home folder and the folders above it are never walked.
 - **Project containers** (`ProjectContainer`): a folder's Xcode workspaces, projects and Swift package, one of which
@@ -64,8 +64,10 @@ if !FolderTrust.isTrusted(folder) {
 
 - `FolderTrust.use(_:)`: turns trust on in this process with a `Store` (`load`, `save`; `Store.memory()` for tests).
   A host that never calls it trusts every folder: v57's Shell and Dev do this, as their folders are the person's own.
-- `FolderTrust.isTrusted(_:)`: the folder or a folder above it was trusted, or trust isn't in use. Links are resolved
-  first, so a link to a folder isn't a way around it.
+- `FolderTrust.isTrusted(_:)`: the folder or a folder above it was trusted, it's in a git repository whose `origin` is
+  on github.com, gitlab.com or bitbucket.org, or trust isn't in use. Links are resolved first, so a link to a folder
+  isn't a way around it. The nearest repository decides (a submodule from elsewhere isn't trusted on its own), and one
+  in the home folder itself doesn't count.
 - `FolderTrust.trust(_:)`, `distrust(_:)` (also for folders inside it that were trusted on their own),
   `trustedFolders` (sorted paths, for settings), `isInUse`.
 
@@ -77,8 +79,8 @@ FolderTrust.distrust(URL(fileURLWithPath: "/work/app"))
 ```
 
 What follows from an untrusted folder, in the other libraries: only Code's built-in language server starts; formatters
-come from the PATH and skip configurations that are code; nothing runs `xcodebuild -list`,
-`-showBuildSettingsForIndex` or `swift package dump-package`. The user guide's
+come from the PATH and skip configurations that are code; nothing runs `xcodebuild -list` or
+`-showBuildSettingsForIndex`. `swift package dump-package` runs on the Mac only, where SwiftPM sandboxes the manifest. The user guide's
 [Privacy and Security](Privacy-and-Security.md#trusting-a-folder) describes it as Code's users see it.
 
 ### Folder scope
@@ -149,7 +151,7 @@ ignore.rule(ignoring: "Sources/Generated", isDirectory: true)?.line  // "Generat
 ## Testing
 
 CodeFolders has no test target of its own. Folder trust is tested through the language servers
-(`swift test --filter LanguageServerManagerTests`), and containers through CodeActions (`swift test --filter
+(`swift test --filter "LanguageServerManagerTests|FolderTrustTests"`), and containers through CodeActions (`swift test --filter
 BuildSourceTests`), `.gitignore` rules through CodeWorkspace (`--filter ProjectTests`) and CodeScan (`--filter
 gitignore`). Use `FolderTrust.Store.memory()` in your own tests. Trust is process-wide and `use(_:)` can't be
 undone, so run tests that install a store apart from those that expect every folder to be trusted.

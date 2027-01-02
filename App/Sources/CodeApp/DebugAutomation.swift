@@ -131,6 +131,13 @@
           model.workspace.selectedTabID = tab.id
         }
       case "notarization": model.notarizationSetup = NotarizationSetupRequest()
+      case "trust":
+        // trust:allow|cancel answers the trust question; trust asks it, as the status bar's button does.
+        switch argument {
+        case "allow": model.trustRequest?.allow(in: model); model.trustRequest = nil
+        case "cancel": model.trustRequest = nil
+        default: model.askForTrust()
+        }
       case "container":
         // container:<file name> picks it, as the toolbar's menu does.
         if let container = services.actions.containers.first(where: { $0.fileName == argument }) {
@@ -544,6 +551,7 @@
         lines.append(
           "unsaved: \(model.workspace.unsavedDocuments.map(\.name)) autosave \(model.workspace.autoSave.rawValue) question \(model.unsavedQuestion.map { "\($0.title) quitting \($0.isQuitting)" } ?? "-")")
         lines.append("sheets: upload \(model.appStoreUpload.map { "\($0.scheme.name) for \($0.target?.workspace.name ?? "this")" } ?? "-") notarization \(model.notarizationSetup.map { $0.target?.workspace.name ?? "this" } ?? "-")")
+        lines.append("trust: \(services.isTrusted) question \(model.trustRequest.map { "for \($0.target?.workspace.name ?? "this"), \($0.actions.count) waiting" } ?? "-")")
         lines.append(
           "detached: "
             + model.workspace.detachedDocuments.map { document in

@@ -1,10 +1,14 @@
 import Foundation
 
 /// Folders whose own code may run (security audit H1, H2, L10), as VS Code's workspace trust: a cloned repository
-/// can ship a `buildServer.json` that sourcekit-lsp runs, a `node_modules/.bin/prettier`, a `Package.swift` that
-/// `dump-package` evaluates and package URLs `xcodebuild` resolves. Until the person trusts the folder, the libraries
-/// run none of it: `code-lsp` is its only language server, formatters come from PATH and skip configs that are code,
-/// and nothing reads the project through `xcodebuild` or SwiftPM.
+/// can ship a `buildServer.json` that sourcekit-lsp runs, a `node_modules/.bin/prettier` and package URLs that
+/// sourcekit-lsp and `xcodebuild` resolve. Until the folder is trusted, the libraries run none of it: `code-lsp` is its
+/// only language server, formatters come from PATH and skip configs that are code, and nothing reads the project through
+/// `xcodebuild`. `Package.swift` alone is evaluated on the Mac, in SwiftPM's sandbox (CodeSwiftModel's `Project`).
+///
+/// A clone of a repository on GitHub, GitLab or Bitbucket is trusted without asking (the owner's decision, 2027-01-02:
+/// the question came up for nearly every project). That is a convenience and no check of the code: anyone can publish
+/// there. For the same reason a made-up remote in a folder's `.git/config` gains nothing a real repository wouldn't.
 ///
 /// A host that keeps no trust (Shell, Dev: their folders are the person's own) never calls `use(_:)`, and every folder
 /// is trusted there. Code installs its store at launch: the folders it trusts, in its keychain item, not defaults,
@@ -48,13 +52,14 @@ public enum FolderTrust {
   /// Whether trust applies in this process (Code), so folders can be untrusted at all.
   public static var isInUse: Bool { lock.withLock { store != nil } }
 
-  /// Whether the folder's own code may run: it or a folder above it was trusted, or this host keeps no trust.
+  /// Whether the folder's own code may run: it or a folder above it was trusted, it's a clone from a known site
+  /// (`GitOrigin.knownHosts`), or this host keeps no trust.
   public static func isTrusted(_ url: URL) -> Bool {
     lock.withLock {
       guard let store else { return true }
       let paths = trusted ?? store.load()
       trusted = paths
-      return contains(paths, url)
+      return contains(paths, url) || GitOrigin.isKnown(path(url))
     }
   }
 
