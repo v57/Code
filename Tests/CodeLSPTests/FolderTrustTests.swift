@@ -3,7 +3,7 @@ import Testing
 
 @testable import CodeFolders
 
-/// Clones from GitHub, GitLab and Bitbucket are trusted without asking (`GitOrigin`); anything else waits.
+/// Clones from GitHub, GitLab and Bitbucket are trusted at their first build without a question (`GitOrigin`).
 @Suite struct FolderTrustTests {
   @Test(arguments: [
     ("https://github.com/v57/Code.git", true), ("https://user@GitHub.com/v57/Code", true),

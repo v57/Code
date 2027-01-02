@@ -28,7 +28,7 @@ A server runs for each project in the folder, so a folder with several projects 
 
 Code has its own language server for every language it colors, listed as **Code’s scanner**. It runs inside Code
 and contacts nothing. It's used for a language that has no other server installed, or when the others are off, and
-it's the only server in a folder you haven't trusted (see [Privacy and Security](Privacy-and-Security.md#trusting-a-folder)).
+it's the only server in a folder you haven't built, run or trusted yet (see [Privacy and Security](Privacy-and-Security.md#trusting-a-folder)).
 
 #### Swift in Xcode projects
 
@@ -107,11 +107,8 @@ only changes spaces within a line.
 On Windows, the formatters listed under **Formatters** don't run yet.
 <!-- /only -->
 
-In a folder you haven't trusted, Code uses only formatters from your PATH, never one installed inside the project,
-and skips a formatter whose config is code, such as a JavaScript Prettier config. PHP-CS-Fixer's config is PHP, and
-RuboCop's and Standard Ruby's can load Ruby. scalafmt can download the version its config names, and SQLFluff can
-run the project's templates and Python. Code doesn't use another formatter in their place. See
-[Privacy and Security](Privacy-and-Security.md#trusting-a-folder).
+In a folder you haven't built, run or trusted yet, none of these formatters runs, only **Code’s formatter** if it's on.
+See [Privacy and Security](Privacy-and-Security.md#trusting-a-folder).
 
 ## On iPhone and iPad
 

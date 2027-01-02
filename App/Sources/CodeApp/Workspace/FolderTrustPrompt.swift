@@ -4,8 +4,8 @@ import SwiftUI
 import VaultKit
 
 /// Folder trust (security audit H1, H2, L10): CodeFolders' `FolderTrust`, kept in Code's keychain item on this Mac.
-/// Until a folder is trusted, it gets `code-lsp` only, PATH formatters with data-only configs, nothing reads the project
-/// through xcodebuild (which resolves its packages), and the first build or run asks.
+/// Until a folder is trusted, only Code's own language server and formatter run, and nothing reads the project through
+/// xcodebuild. Its first build, test or run trusts it.
 nonisolated enum CodeFolderTrust {
   static let keychain = VaultKeychain(service: "dev.v57.code.trust")
   static let account = "folders"
@@ -35,7 +35,7 @@ nonisolated enum CodeFolderTrust {
 }
 
 /// The trust question, asked before the first thing that runs the project's code: never for opening a folder, and never
-/// for a clone from GitHub, GitLab or Bitbucket (`FolderTrust`).
+/// for a clone from GitHub, GitLab or Bitbucket (`FolderTrust.asksFirst`).
 struct FolderTrustRequest {
   /// The project it's about when no window shows it (the Projects list's menu); else this window's.
   var target: WindowModel?
@@ -51,9 +51,14 @@ struct FolderTrustRequest {
 }
 
 extension WindowModel {
-  /// Asks to trust the project's folder, then does `action`. Without a window of its own, the window whose Projects
+  /// Trusts the project's folder, then does `action`; asks first unless it's a clone from a known site. Without a window of its own, the window whose Projects
   /// list started it asks.
-  func askForTrust(then action: (@MainActor (WindowModel) -> Void)? = nil) {
+  func trust(then action: (@MainActor (WindowModel) -> Void)? = nil) {
+    guard FolderTrust.asksFirst(workspace.root) else {
+      services.trustFolder()
+      action?(self)
+      return
+    }
     let host = keepsRunsInBackground || isInBackground ? sheetHost ?? self : self
     let target = host === self ? nil : self
     var request = FolderTrustRequest(target: target)
@@ -65,7 +70,7 @@ extension WindowModel {
 }
 
 extension View {
-  /// Asks whether to trust the folder, when something needs it (`WindowModel.askForTrust`).
+  /// Asks whether to trust the folder, when something needs it (`WindowModel.trust`).
   func folderTrustPrompt(_ model: WindowModel) -> some View {
     modifier(FolderTrustPrompt(model: model))
   }

@@ -136,7 +136,7 @@
         switch argument {
         case "allow": model.trustRequest?.allow(in: model); model.trustRequest = nil
         case "cancel": model.trustRequest = nil
-        default: model.askForTrust()
+        default: model.trust()
         }
       case "container":
         // container:<file name> picks it, as the toolbar's menu does.

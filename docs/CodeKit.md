@@ -172,12 +172,12 @@ if let debugger = services.debugger, case .paused = debugger.state {
 ### Folder trust
 
 `isTrusted`, `trustFolder()`. Ask before the first build or run, not when the folder opens. Until the folder is
-trusted, only Code's built-in language server runs, formatters skip configurations that are code, and nothing reads the
-project through `xcodebuild` (see [CodeFolders](CodeFolders.md)).
+trusted, only Code's built-in language server and formatter run, and nothing reads the project through `xcodebuild` (see [CodeFolders](CodeFolders.md)).
 
 ```swift
 if !services.isTrusted {
-  guard await confirm() else { return }  // your own question
+  // Your own question; none for a clone from GitHub, GitLab or Bitbucket.
+  if FolderTrust.asksFirst(folder) { guard await confirm() else { return } }
   services.trustFolder()
 }
 services.actions.perform(.build)

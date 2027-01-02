@@ -22,7 +22,8 @@
       textView.setSelectedRange(NSRange(location: 9, length: 0))
       textView.insertText("0", replacementRange: textView.selectedRange())
       #expect(document.saveState == .unsaved)
-      try await Task.sleep(for: .milliseconds(200))
+      // Other suites share the main actor, so the save can come late.
+      for _ in 0..<250 where document.saveState != .saved { try await Task.sleep(for: .milliseconds(20)) }
       #expect(document.saveState == .saved)
       #expect(try String(contentsOf: url, encoding: .utf8) == "let a = 10\n")
 

@@ -235,7 +235,7 @@ import SwiftUI
   /// and Upload for its build number.
   func perform(_ kind: ActionKind) {
     guard services.settings.actionsEnabled else { return }
-    guard services.isTrusted else { return askForTrust { $0.perform(kind) } }
+    guard services.isTrusted else { return trust { $0.perform(kind) } }
     // Without a window of its own, the window whose Projects list started it asks.
     let host = keepsRunsInBackground || isInBackground ? sheetHost ?? self : self
     let target = host === self ? nil : self
@@ -288,7 +288,7 @@ import SwiftUI
   /// Runs a preset with its own choices (the preset bar and the Projects list’s menu).
   func run(_ item: RunPresets.Item) {
     guard services.settings.actionsEnabled else { return }
-    guard services.isTrusted else { return askForTrust { $0.run(item) } }
+    guard services.isTrusted else { return trust { $0.run(item) } }
     keepInBackgroundIfWindowless()
     presets.run(item, environment: previewEnvironment)
   }

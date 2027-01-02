@@ -2,7 +2,7 @@ import Foundation
 
 /// Where a folder's git repository was cloned from, read from its config without running git.
 enum GitOrigin {
-  /// The sites whose clones `FolderTrust` trusts without asking.
+  /// The sites whose clones `FolderTrust.asksFirst` needs no question for.
   static let knownHosts: Set<String> = ["github.com", "gitlab.com", "bitbucket.org"]
   /// The sites' SSH over port 443.
   private static let aliases = [

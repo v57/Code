@@ -24,11 +24,11 @@ private struct CodeStatusBar: ViewModifier {
       }
       if waitsForTrust {
         // Security audit H1: the language's own server starts once the folder is trusted, here or by the first build.
-        Button("Trust Folder…", systemImage: "lock.shield") { model.askForTrust() }
+        Button("Trust Folder…", systemImage: "lock.shield") { model.trust() }
           .buttonStyle(.kitPlain)
-          .kitHelp("This folder’s own language server and formatters start once you build it or trust it. Until then Code’s own answer.")
+          .kitHelp("Installed language servers and formatters start once you build, run or trust this folder. Until then Code’s own are used.")
           // The bar is one accessibility element: its action reaches the question too.
-          .accessibilityAction(named: Text("Trust Folder…")) { model.askForTrust() }
+          .accessibilityAction(named: Text("Trust Folder…")) { model.trust() }
       }
       if let document = workspace.selectedDocument, document.content == .text {
         Button(position) { model.isGoToLinePresented = true }

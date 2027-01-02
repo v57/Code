@@ -64,10 +64,11 @@ if !FolderTrust.isTrusted(folder) {
 
 - `FolderTrust.use(_:)`: turns trust on in this process with a `Store` (`load`, `save`; `Store.memory()` for tests).
   A host that never calls it trusts every folder: v57's Shell and Dev do this, as their folders are the person's own.
-- `FolderTrust.isTrusted(_:)`: the folder or a folder above it was trusted, it's in a git repository whose `origin` is
-  on github.com, gitlab.com or bitbucket.org, or trust isn't in use. Links are resolved first, so a link to a folder
-  isn't a way around it. The nearest repository decides (a submodule from elsewhere isn't trusted on its own), and one
-  in the home folder itself doesn't count.
+- `FolderTrust.isTrusted(_:)`: the folder or a folder above it was trusted, or trust isn't in use. Links are resolved
+  first, so a link to a folder isn't a way around it.
+- `FolderTrust.asksFirst(_:)`: whether to ask before trusting the folder for a build or run. Not for a git repository
+  whose `origin` is on github.com, gitlab.com or bitbucket.org. The nearest repository decides (a submodule from
+  elsewhere asks), and one in the home folder itself doesn't count.
 - `FolderTrust.trust(_:)`, `distrust(_:)` (also for folders inside it that were trusted on their own),
   `trustedFolders` (sorted paths, for settings), `isInUse`.
 
@@ -78,8 +79,9 @@ FolderTrust.isTrusted(URL(fileURLWithPath: "/work/app/Sources"))  // true: insid
 FolderTrust.distrust(URL(fileURLWithPath: "/work/app"))
 ```
 
-What follows from an untrusted folder, in the other libraries: only Code's built-in language server starts; formatters
-come from the PATH and skip configurations that are code; nothing runs `xcodebuild -list` or
+What follows from an untrusted folder, in the other libraries: only Code's built-in language server starts; no
+installed formatter runs in Code (CodeFormatting alone can still run the PATH's, skipping configurations that are code);
+nothing runs `xcodebuild -list` or
 `-showBuildSettingsForIndex`. `swift package dump-package` runs on the Mac only, where SwiftPM sandboxes the manifest. The user guide's
 [Privacy and Security](Privacy-and-Security.md#trusting-a-folder) describes it as Code's users see it.
 

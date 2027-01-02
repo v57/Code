@@ -119,9 +119,10 @@
     public let installer = ToolInstaller()
     public private(set) var formatting = FormattingService()
     /// Whether the folder's own code may run (`FolderTrust`): language servers other than `code-lsp`, the project's
-    /// formatters and `xcodebuild` reading the project (it resolves packages). Security audit H1, H2, L10. Opening the
-    /// folder never asks: the app does before the first Build or Run, then calls `trustFolder()`.
-    public private(set) var isTrusted: Bool
+    /// formatters and `xcodebuild` reading the project (it resolves packages). Security audit H1, H2, L10. Until then Code's
+    /// own server and formatter are all that run. Opening the folder never asks: the app calls `trustFolder()` at the
+    /// first Build or Run, after asking where `FolderTrust.asksFirst`.
+    public internal(set) var isTrusted: Bool
     public var settings: ServiceSettings {
       didSet { if settings != oldValue { applySettings(previous: oldValue) } }
     }
@@ -145,6 +146,8 @@
 
     @ObservationIgnored private var shown: [URL: WeakTextView] = [:]
     @ObservationIgnored private let defaults = UserDefaults.standard
+    /// Saving said once that the installed formatters wait for trust.
+    @ObservationIgnored private var saidFormattersWait = false
     @ObservationIgnored private var statusTask: Task<Void, Never>?
     @ObservationIgnored private var resolvedPaths: [URL: URL] = [:]
     /// Where the editor was, for Go Back and Go Forward: before each jump
@@ -329,15 +332,23 @@
       guard settings.formatOnSave else { return }
       let text = textView.string
       do {
-        var result = try await formatting.format(text, url: document.url)
-        if result == nil, settings.usesBuiltInFormatter {
-          result = await Self.formatWithBuiltIn(text, url: document.url)
-        }
-        guard let formatted = result, formatted != text, textView.string == text else { return }
+        guard let formatted = try await formatted(text, url: document.url), formatted != text, textView.string == text else { return }
         textView.applyFormattedText(formatted)
       } catch {
         showStatus((error as? LocalizedError)?.errorDescription ?? "\(error)")
       }
+    }
+
+    /// The text as its formatter writes it, nil when none applies. An installed formatter starts only in a trusted
+    /// folder, whose config it reads; Code's own (when it's on) runs in any.
+    func formatted(_ text: String, url: URL) async throws -> String? {
+      if isTrusted, let result = try await formatting.format(text, url: url) { return result }
+      if settings.usesBuiltInFormatter { return await Self.formatWithBuiltIn(text, url: url) }
+      if !isTrusted, !saidFormattersWait, formatting.formatter(for: url) != nil {
+        saidFormattersWait = true
+        showStatus(String(localized: "Formatters start once you build or run this project."))
+      }
+      return nil
     }
 
     private nonisolated static func formatWithBuiltIn(_ text: String, url: URL) async -> String? {
